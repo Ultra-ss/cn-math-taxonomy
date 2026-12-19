@@ -1,0 +1,2852 @@
+# 全网路物理学习图谱 V92
+# 仅仓库主人在 main 首次提交本文件时发布。若当时未启用 Actions，启用后可以手动运行。
+# 下方是明文 Git 补丁和原始提交说明。不会执行补丁中的网站代码。
+# 只用 GitHub 为本次任务提供的临时凭据。无密码输入，无第三方服务。
+name: Publish physicalmap V92
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/physicalmap-v92.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: physicalmap-v92
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Ultra-ss/cn-math-taxonomy' &&
+      github.repository_id == '1458895802' &&
+      github.actor_id == '346117785' &&
+      github.triggering_actor == 'Ultra-ss' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SOURCE: https://github.com/Ultra-ss/cn-math-taxonomy.git
+      OLD_MAIN: 4bb31a8c1fd13f7d678d4c78c83187e9a064a31c
+      OLD_DEMO: 20f1c75111b990ab8382e8d8fc764b2c8e4df25f
+      V92_MAIN: 5cfb07ddc05a7bb015e34f321603eda828d849e3
+      V92_DEMO: fc82c39c87a8a9351ad0f9cbae8f17e20f89398f
+      RELEASE_FILE: .github/workflows/physicalmap-v92.yml
+    steps:
+      - name: Check both branch tips and the owner upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --bare -q "$RUNNER_TEMP/atlas.git"
+          cd "$RUNNER_TEMP/atlas.git"
+          git remote add origin "$SOURCE"
+          git fetch --no-tags -q origin refs/heads/main:refs/heads/main refs/heads/promotion-demo:refs/heads/promotion-demo
+          if [[ "$(git rev-parse main)" != "$GITHUB_SHA" ||
+                "$(git show -s --format=%P main)" != "$OLD_MAIN" ||
+                "$(git rev-parse promotion-demo)" != "$OLD_DEMO" ||
+                "$(git diff --name-only "$OLD_MAIN" main)" != "$RELEASE_FILE" ]]; then
+            echo '::error::仓库版本已变或已经发布，两个分支均未推送。'
+            exit 1
+          fi
+          git show "main:$RELEASE_FILE" > "$RUNNER_TEMP/release.txt"
+
+      - name: Verify the exact contents and original commit IDs of both editions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/atlas.git"
+          section() {
+            sed -n "/^# BEGIN $1$/,/^# END $1$/ { /^# |/s/^# |//p; }" "$RUNNER_TEMP/release.txt" | sed 's/^@SPACE@$/ /;s/@TAB@/\t/g'
+          }
+          # 只写 Git 索引，完全不运行网页或仓库内的程序。
+          git read-tree "$OLD_MAIN"
+          section MAIN_PATCH | git apply --cached --whitespace=nowarn -
+          test "$(section MAIN_COMMIT | git hash-object -t commit -w --stdin)" = "$V92_MAIN"
+          test "$(git write-tree)" = "$(git rev-parse "$V92_MAIN^{tree}")"
+          test "$(git show -s --format=%P "$V92_MAIN")" = "$OLD_MAIN"
+
+          # 恢复演示站独有的示例档案、隐私设置、脚本和测试，核对演示版。
+          git ls-tree -r "$OLD_DEMO" -- _headers robots.txt demo scripts/promotion-demo-data.js tests/test_promotion_demo_bootstrap.js tests/test_promotion_demo_data.js | git update-index --index-info
+          section DEMO_HTML_PATCH | git apply --cached --whitespace=nowarn -
+          test "$(section DEMO_COMMIT | git hash-object -t commit -w --stdin)" = "$V92_DEMO"
+          test "$(git write-tree)" = "$(git rev-parse "$V92_DEMO^{tree}")"
+          test "$(git show -s --format=%P "$V92_DEMO")" = "$OLD_DEMO $V92_MAIN"
+
+          # 正式分支保留用户的上传提交。除本文件外，所有文件须与 V92 完全相同。
+          tree="$(git merge-tree --write-tree "$GITHUB_SHA" "$V92_MAIN")"
+          release="$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit-tree "$tree" -p "$GITHUB_SHA" -p "$V92_MAIN" -m 'Publish physicalmap V92')"
+          test "$(git diff --name-only "$V92_MAIN" "$release")" = "$RELEASE_FILE"
+          git diff --exit-code "$GITHUB_SHA" "$release" -- .github
+          git diff --exit-code "$OLD_DEMO" "$V92_DEMO" -- .github
+          git merge-base --is-ancestor "$GITHUB_SHA" "$release"
+          git merge-base --is-ancestor "$OLD_DEMO" "$V92_DEMO"
+          git update-ref refs/heads/release-main "$release"
+          git update-ref refs/heads/release-demo "$V92_DEMO"
+          echo "Verified main $release and promotion-demo $V92_DEMO"
+
+      - name: Publish both branches together without forcing either branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/atlas.git"
+          test "$(git remote get-url --push origin)" = "$SOURCE"
+          before="$(git ls-remote origin refs/heads/main refs/heads/promotion-demo)"
+          test "$(awk '$2=="refs/heads/main" {print $1}' <<< "$before")" = "$GITHUB_SHA"
+          test "$(awk '$2=="refs/heads/promotion-demo" {print $1}' <<< "$before")" = "$OLD_DEMO"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --atomic origin refs/heads/release-main:refs/heads/main refs/heads/release-demo:refs/heads/promotion-demo
+          after="$(git ls-remote origin refs/heads/main refs/heads/promotion-demo)"
+          test "$(awk '$2=="refs/heads/main" {print $1}' <<< "$after")" = "$(git rev-parse release-main)"
+          test "$(awk '$2=="refs/heads/promotion-demo" {print $1}' <<< "$after")" = "$V92_DEMO"
+          echo 'GitHub 已更新正式版和演示版，接下来请核实两个 Cloudflare Pages 部署。'
+
+# 以下数据均为纯文本。GitHub Actions 将它们视为注释，发布时按分段读取。
+# BEGIN MAIN_PATCH
+# |diff --git a/assets/children.js b/assets/children.js
+# |index 8b2cd459d2353924268c48c0d9f647654088c6df..168effce7cda4a9175cd822907d8abdfc67065df 100644
+# |--- a/assets/children.js
+# |+++ b/assets/children.js
+# |@@ -421,6 +421,7 @@
+# |         !topics(session.targets) || !session.targets.length || !natural(session.limit) || session.limit < 1 || session.limit > 1000 ||
+# |         !natural(session.confirm) || session.confirm < 1 || session.confirm > 10 || !shortText(session.seed, 256) ||
+# |         !shortText(session.label) || !validDate(session.savedAt) || !Array.isArray(session.answers) ||
+# |+        (own(session, 'practiceOnly') && !topics(session.practiceOnly)) ||
+# |         (own(session, 'avoid') && (!Array.isArray(session.avoid) || !session.avoid.every(function (qid) {
+# |           // seenList 是全站共用，科学之后开启物理时自然包含科学题号。
+# |           // 历史其他学科题号也仅用于排重，不能按本次活动学科限制。
+# |diff --git a/assets/explore.css b/assets/explore.css
+# |index 73db1610debbecd9bbb536c50dbb1b297ba94b4c..dbdb18b0a6a1f782d5aa1b2c0e66680a7ecaedf7 100644
+# |--- a/assets/explore.css
+# |+++ b/assets/explore.css
+# |@@ -475,3 +475,143 @@ body.page-explore .site-footer { flex: none; }
+# |   .node-diagnose-dialog h2 { font-size: 1.1rem; margin-bottom: 8px; }
+# |   .node-diagnose-dialog p { margin-bottom: 14px; }
+# | }
+# |+
+# |+/* 图谱画布仅使用无连线的星点底图，图上每条线都代表真实关联。 */
+# |+@media screen {
+# |+  .graph-pane { background: var(--bg-elev); }
+# |+  .graph-stage {
+# |+    --grid-dot: #776cba2b;
+# |+    --space: radial-gradient(ellipse at 16% 12%, #e8e5ff, transparent 51%), radial-gradient(ellipse at 96% 93%, #dcecff, transparent 56%), #f9f9ff;
+# |+    background: radial-gradient(circle, var(--grid-dot) 1px, transparent 1.2px) center / 23px 23px, var(--space);
+# |+    box-shadow: inset 0 5px 16px #39357906;
+# |+  }
+# |+  :root[data-theme="dark"] .graph-stage {
+# |+    --grid-dot: #c1c1ff26;
+# |+    --space: radial-gradient(ellipse at 10% 0%, #28244f, transparent 54%), radial-gradient(ellipse at 97% 100%, #172c53, transparent 58%), #10142c;
+# |+  }
+# |+  .graph-stage::before {
+# |+    content: ''; pointer-events: none; position: absolute; inset: 0;
+# |+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='347' height='298' fill='%239490dc' opacity='.53'%3E%3Cpath d='M63 73q0 5 5 6-5 0-5 6 0-5-5-6 5-1 5-6M249 210q0 4 4 5-4 0-4 5 0-5-4-5 4 0 4-5'/%3E%3Ccircle cx='279' cy='112' r='1.8'/%3E%3Ccircle cx='120' cy='193' r='1.5'/%3E%3C/svg%3E") center;
+# |+  }
+# |+  .graph-viewport-tools, .graph-motion-toggle { box-shadow: 0 4px 18px #39357910; }
+# |+  .graph-viewport-tools { border-radius: 16px; }
+# |+  .graph-motion-toggle { background: color-mix(in srgb, var(--bg-elev) 90%, transparent); }
+# |+  body.page-explore .node-tip { background: var(--bg-elev); color: var(--text); border: 1px solid var(--line); }
+# |+  .graph-learning-hint { text-align: center; background: var(--header-wash); font-weight: 600; }
+# |+  .graph-learning-hint::before { content: '✦'; margin-right: .5em; color: var(--brand); }
+# |+  .list, .detail, .side-tools { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+# |+  .vol > summary { color: var(--brand-strong); }
+# |+  .chap > summary { font-size: .89rem; }
+# |+  .chap > summary::marker, .vol > summary::marker, .standards-disclosure > summary::marker { font-size: .8em; color: var(--brand); }
+# |+  .chap > summary:hover, .vol > summary:hover { background-color: var(--bg-muted); }
+# |+  .chapter-progress, .vol .count-pill {
+# |+    display: inline-block; min-width: 34px; text-align: center;
+# |+    font-size: .76rem; background: var(--bg-muted); border-radius: 8px; line-height: 1.65;
+# |+    padding-inline: 6px;
+# |+  }
+# |+  .chapter-progress.is-complete { background: var(--ok-bg); color: var(--ok); }
+# |+  .topic-item { padding-left: 27px; gap: 3px; box-shadow: none; }
+# |+  .topic-item::before {
+# |+    content: ''; position: absolute; top: 18px; left: 11px;
+# |+    width: 7px; height: 7px; border-radius: 50%; background: var(--line);
+# |+  }
+# |+  .topic-item.sel::before { background: var(--brand); }
+# |+  .topic-item.sel { color: var(--brand-strong); background: var(--brand-soft); box-shadow: none; }
+# |+  .topic-item .nm { font-weight: 650; font-size: .92rem; }
+# |+  .topic-item .meta, .count { font-size: .76rem; font-weight: 500; }
+# |+  .detail { background: var(--bg-elev); }
+# |+  .detail h1 { color: var(--text); }
+# |+  .detail .diag-btn { display: flex; justify-content: center; margin: 14px 0; }
+# |+  .detail h2::before {
+# |+    content: ''; display: inline-block; width: 4px; height: .87em;
+# |+    border-radius: 4px; margin-right: 8px; vertical-align: -1px; background: var(--brand-gradient);
+# |+  }
+# |+  .detail .meta-grid { gap: 6px; }
+# |+  .detail .meta-grid > div { display: flex; align-items: baseline; gap: 1em; background: transparent; border-radius: 0; border-bottom: 1px dashed var(--line); padding: 7px 0; }
+# |+  .detail .meta-grid dt { flex: none; }
+# |+  .detail .meta-grid dd { font-weight: 600; font-size: .92rem; }
+# |+  .detail .learning-goals { background: linear-gradient(130deg, var(--brand-soft), var(--bg-muted)); border-radius: 16px; }
+# |+  .detail .detail-section { font-size: .94rem; }
+# |+  .detail .mastery-criteria li::marker { color: var(--brand); }
+# |+  .node-diagnose-dialog { background: linear-gradient(165deg, var(--brand-soft), transparent 65%), var(--bg-elev); }
+# |+  .node-diagnose-dialog h2 { padding-right: 36px; }
+# |+  .node-diagnose-dialog h2::after {
+# |+    content: ''; position: absolute; top: 14px; right: 18px;
+# |+    background: url('planet.svg') center/contain no-repeat; width: 38px; height: 38px;
+# |+  }
+# |+}
+# |+@media screen and (min-width: 901px) {
+# |+  .explore {
+# |+    grid-template-columns: clamp(236px, 20.6vw, 340px) minmax(0, 1fr) clamp(264px, 24vw, 400px);
+# |+    gap: 12px; padding: 12px;
+# |+  }
+# |+  .explore.side-collapsed { grid-template-columns: minmax(0, 1fr) clamp(264px, 24vw, 400px); }
+# |+  .side, .graph-pane, .detail { border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+# |+  .side, .graph-pane { overflow: hidden; }
+# |+  .side-tools { gap: 7px; flex: none; max-height: 73%; overflow: auto; }
+# |+  .side-tools #q, .side-tools select, .book-picker > summary { font-size: .88rem; }
+# |+  .side-tools .stage-tabs { display: flex; }
+# |+  .side-tools .stage-tab { flex: 1; font-size: .86rem; padding: 6px 7px; min-height: 38px; border-radius: 11px; }
+# |+  .book-context { padding: 11px 14px; gap: 8px; }
+# |+  .book-actions { gap: 6px; }
+# |+  .book-actions > *, .book-actions .btn { font-size: .8rem; min-height: 40px; padding: 8px 11px; }
+# |+  .book-challenge-hint { flex-basis: 12em; }
+# |+  .book-overview { flex-basis: 240px; }
+# |+  .book-context .book-eyebrow, .book-context #book-note { font-size: .76rem; }
+# |+  .graph-stage, #cy { min-height: 0; }
+# |+  .legend { gap: 5px 14px; font-size: .76rem; font-weight: 600; }
+# |+  .legend .test-symbol { width: 16px; height: 16px; font-size: .66rem; }
+# |+  .graph-meta, .progress-note { font-size: .73rem; line-height: 1.5; }
+# |+  .detail { padding: 18px 17px 38px; }
+# |+}
+# |+@media screen and (min-width: 901px) and (max-width: 1180px) {
+# |+  .explore { padding: 6px; gap: 6px; }
+# |+  .book-context { padding: 8px; }
+# |+  .book-actions > *, .book-actions .btn { padding: 6px 8px; }
+# |+  .book-picker > summary, .side-tools select { padding-inline: 7px; }
+# |+}
+# |+@media screen and (min-width: 901px) and (max-height: 630px) {
+# |+  .book-context { padding-block: 6px; }
+# |+  .graph-pane { overflow: auto; }
+# |+  .graph-stage { min-height: 200px; }
+# |+  .legend { gap: 3px 10px; }
+# |+}
+# |+@media screen and (max-width: 900px) {
+# |+  .mobile-view-tabs { position: relative; background: var(--bg-elev); }
+# |+  .mobile-view-tabs button[aria-selected="true"] { background: var(--brand-gradient); color: var(--on-brand); }
+# |+  .mobile-view-tabs button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; }
+# |+  .mobile-view-tabs button::before {
+# |+    content: ''; width: 1.1em; height: 1.1em; background: currentColor;
+# |+    mask: var(--tab-icon) center / contain no-repeat;
+# |+  }
+# |+  .mobile-view-tabs button:nth-child(1) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+# |+  .mobile-view-tabs button:nth-child(2) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='5' r='3'/%3E%3Ccircle cx='5' cy='18' r='3'/%3E%3Ccircle cx='19' cy='18' r='3'/%3E%3Cpath d='m7 15 4-7m2 0 4 7M8 18h8'/%3E%3C/svg%3E"); }
+# |+  .mobile-view-tabs button:nth-child(3) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect x='5' y='3' width='14' height='18' rx='2'/%3E%3Cpath d='M8 8h8m-8 4h8m-8 4h5'/%3E%3C/svg%3E"); }
+# |+}
+# |+@media screen and (prefers-reduced-motion: no-preference) {
+# |+  .detail > h1, .detail > .detail-section, .detail > .meta-grid, .explore.options-open #graph-options,
+# |+  .site-header.menu-open #main-nav, .explore.directory-filters-open .side-tools { animation: surface-enter .24s ease-out; }
+# |+}
+# |+@media screen and (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+# |+  .explore > :is(.detail, .side, .graph-pane) { animation: surface-enter .24s ease-out; }
+# |+}
+# |+@media screen and (min-width: 901px) {
+# |+  .legend { justify-content: center; gap: 2px 16px; }
+# |+  .legend::after { content: ''; flex: 0 0 100%; order: 1; }
+# |+  .legend-status { order: 2; }
+# |+  .progress-note, .graph-meta { text-align: center; }
+# |+  .book-title-row { align-items: center; }
+# |+}
+# |+
+# |+/* 网络较慢时显示绘制状态，避免提前出现无选中项的示例入口。 */
+# |+.graph-loading {
+# |+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+# |+  flex-direction: column; gap: 10px; pointer-events: none; color: var(--muted); font-size: .87rem;
+# |+}
+# |+.graph-loading::before { content: ''; width: 48px; height: 48px; background: url('planet.svg') center/contain no-repeat; }
+# |+#cy[data-ready="1"] ~ .graph-loading { display: none; }
+# |+@media (prefers-reduced-motion: no-preference) {
+# |+  #cy[data-ready="0"] ~ .graph-loading { animation: surface-enter .2s .16s backwards; }
+# |+  #cy[data-ready="0"] ~ .graph-loading::before { animation: preparing-graph 1.4s ease-in-out infinite alternate; }
+# |+  @keyframes preparing-graph { to { transform: translateY(-5px) rotate(12deg); } }
+# |+}
+# |diff --git a/assets/graph-camera.js b/assets/graph-camera.js
+# |index 4d3d2d20483ce2801f89238171f19f43f191b301..db8a132815f2c6fff663c0be88a090c2bf81ab81 100644
+# |--- a/assets/graph-camera.js
+# |+++ b/assets/graph-camera.js
+# |@@ -49,8 +49,9 @@
+# |       if (!alive()) { destroy(); return; }
+# |       if (doc && doc.hidden) { cancel('hidden'); return; }
+# |       if (move.started === null) move.started = time;
+# |-      var t = Math.min(1, Math.max(0, (time - move.started) / duration));
+# |-      var ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+# |+      var t = Math.min(1, Math.max(0, (time - move.started) / move.duration));
+# |+      // 连续加减速，避免中点速度突然变化。
+# |+      var ease = (1 - Math.cos(Math.PI * t)) / 2;
+# |       apply(t === 1 ? move.to : { zoom: move.from.zoom + (move.to.zoom - move.from.zoom) * ease, pan: {
+# |         x: move.from.pan.x + (move.to.pan.x - move.from.pan.x) * ease,
+# |         y: move.from.pan.y + (move.to.pan.y - move.from.pan.y) * ease
+# |@@ -59,7 +60,7 @@
+# |       if (t === 1) finish('complete');
+# |       else frame = request(function (next) { step(next, move); });
+# |     }
+# |-    function move(target) {
+# |+    function move(target, milliseconds) {
+# |       if (!alive() || !target || !target.pan || !finite(target.pan.x) || !finite(target.pan.y) ||
+# |           (target.zoom !== undefined && (!finite(target.zoom) || target.zoom <= 0))) return false;
+# |       cancel();
+# |@@ -67,10 +68,11 @@
+# |       var pan = cy.pan(), zoom = cy.zoom();
+# |       var from = { zoom: zoom, pan: { x: pan.x, y: pan.y } };
+# |       var to = { zoom: clampZoom(target.zoom === undefined ? zoom : target.zoom), pan: { x: target.pan.x, y: target.pan.y } };
+# |-      var active = current = { serial: ++serial, from: from, to: to, started: null };
+# |+      var active = current = { serial: ++serial, from: from, to: to, started: null,
+# |+        duration: finite(milliseconds) ? Math.max(0, milliseconds) : duration };
+# |       state(); notify('onStart', 'move');
+# |       if (current !== active || !alive()) return true;
+# |-      if (!duration || (preference && preference.matches) || (doc && doc.hidden) ||
+# |+      if (!active.duration || (preference && preference.matches) || (doc && doc.hidden) ||
+# |           (Math.hypot(to.pan.x - from.pan.x, to.pan.y - from.pan.y) < 0.05 && Math.abs(to.zoom - from.zoom) < 0.00001)) {
+# |         end(preference && preference.matches ? 'reduce' : 'complete');
+# |       } else frame = request(function (time) { step(time, active); });
+# |@@ -109,7 +111,8 @@
+# |       preference.addListener(changed); cleanups.push(function () { preference.removeListener(changed); });
+# |     }
+# |     state();
+# |-    return { move: move, cancel: cancel, active: function () { return !!current; }, destroy: destroy };
+# |+    return { move: move, cancel: cancel, active: function () { return !!current; },
+# |+      targetZoom: function () { return current ? current.to.zoom : cy.zoom(); }, destroy: destroy };
+# |   }
+# |   return { create: create, DURATION: DURATION };
+# | });
+# |diff --git a/assets/graph-halo.js b/assets/graph-halo.js
+# |index f0f1c21fd6dc6cb46906b55411fc4f688d7bea42..7d823d934465509c8e74a898e43ca43f616ff76c 100644
+# |--- a/assets/graph-halo.js
+# |+++ b/assets/graph-halo.js
+# |@@ -111,6 +111,12 @@
+# |       if (!rows.size || !Array.from(rows.values()).some(visible)) { freeze(); return; }
+# |       draw(); schedule(); state();
+# |     }
+# |+    // 平移和缩放不会改变专家名单。镜头运动期间冻结光晕，避免逐帧扫描整张图。
+# |+    function viewportChanged() {
+# |+      if (!rows.size || !allowed()) return;
+# |+      if (frame !== null && !Array.from(rows.values()).some(visible)) freeze();
+# |+      else if (frame === null) schedule();
+# |+    }
+# |     function queueRefresh() {
+# |       if (refreshQueued || !alive()) return;
+# |       refreshQueued = true;
+# |@@ -142,7 +148,7 @@
+# |     function hidden() { pageHidden = true; grabbed.clear(); pointers.clear(); delete holds.drag; freeze(); }
+# |     function shown() { pageHidden = false; schedule(true); }
+# |     function coreDestroyed() { rendererGone = true; freeze(); rows.clear(); }
+# |-    cy.on('class add remove', queueRefresh); cy.on('pan zoom', refresh); cy.on('grab', 'node', grab); cy.on('free', 'node', free); cy.on('destroy', coreDestroyed);
+# |+    cy.on('class add remove', 'node', queueRefresh); cy.on('pan zoom', viewportChanged); cy.on('grab', 'node', grab); cy.on('free', 'node', free); cy.on('destroy', coreDestroyed);
+# |     on(container, 'pointerdown', pointerDown, true);
+# |     on(doc, 'pointerup', pointerEnd, true); on(doc, 'pointercancel', pointerEnd, true);
+# |     on(doc, 'touchend', touchEnd, true); on(doc, 'touchcancel', touchEnd, true);
+# |@@ -160,7 +166,7 @@
+# |       destroy: function () {
+# |         if (destroyed) return;
+# |         freeze(); rows.forEach(clear); rows.clear();
+# |-        cy.off('class add remove', queueRefresh); cy.off('pan zoom', refresh); cy.off('grab', 'node', grab); cy.off('free', 'node', free); cy.off('destroy', coreDestroyed);
+# |+        cy.off('class add remove', 'node', queueRefresh); cy.off('pan zoom', viewportChanged); cy.off('grab', 'node', grab); cy.off('free', 'node', free); cy.off('destroy', coreDestroyed);
+# |         cleanups.forEach(function (fn) { fn(); }); cleanups = []; destroyed = true; state();
+# |       } };
+# |   }
+# |diff --git a/assets/graph-motion.js b/assets/graph-motion.js
+# |index c502f69b5f079edd693ef21af2eb8bac9c550d83..f13d2831b854c97e2fdbb8ae12f2a9b93466ea7e 100644
+# |--- a/assets/graph-motion.js
+# |+++ b/assets/graph-motion.js
+# |@@ -127,7 +127,7 @@
+# |         var zoom = Number(graph.zoom());
+# |         if (zoom > 0 && Number.isFinite(zoom) && zoom !== renderedZoom) {
+# |           var ratio = renderedZoom / zoom;
+# |-          batch(function () { rows.forEach(function (row) {
+# |+          batch(function () { visible.forEach(function (row) {
+# |             if (!row.dx && !row.dy) return;
+# |             row.dx *= ratio; row.dy *= ratio;
+# |             row.node.position({ x: row.x + row.dx, y: row.y + row.dy });
+# |@@ -135,7 +135,7 @@
+# |           renderedZoom = zoom;
+# |         }
+# |       }
+# |-      freeze(); resumeSoon();
+# |+      if (!holds.camera) { freeze(); resumeSoon(); }
+# |     }
+# |     function setPaused(value) { paused = !!value; freeze(); if (!paused) resumeSoon(); }
+# |     function start(cy) {
+# |diff --git a/assets/medal.svg b/assets/medal.svg
+# |new file mode 100644
+# |index 0000000000000000000000000000000000000000..ccc02e785021218dda4bd1920af8c2b15289cd48
+# |--- /dev/null
+# |+++ b/assets/medal.svg
+# |@@ -0,0 +1,20 @@
+# |+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 100" stroke-linejoin="round">
+# |+<defs>
+# |+  <linearGradient id="ribbon" x2="1" y2="1"><stop stop-color="#5941a4"/><stop offset=".5" stop-color="#8771dd"/><stop offset="1" stop-color="#97c7ff"/></linearGradient>
+# |+  <linearGradient id="rim" x2=".5" y2="1"><stop stop-color="#ffd787"/><stop offset=".5" stop-color="#fff7a3"/><stop offset="1" stop-color="#f79e52"/></linearGradient>
+# |+  <linearGradient id="gold" x2=".7" y2="1"><stop stop-color="#fff299"/><stop offset=".55" stop-color="#ffd05a"/><stop offset="1" stop-color="#ff9850"/></linearGradient>
+# |+  <path id="star" d="M0-10q1 9 8 10-7 1-8 10-1-9-8-10 7-1 8-10"/>
+# |+</defs>
+# |+<path d="m92 51-22 36 17-2 6 13 18-34 16 34 7-13 16 2-23-39" fill="url(#ribbon)"/>
+# |+<circle cx="110" cy="42" r="36" fill="#e18a49"/>
+# |+<circle cx="110" cy="39" r="36" fill="url(#rim)"/>
+# |+<circle cx="110" cy="39" r="28" fill="url(#gold)" stroke="#ed9e49" stroke-width="2"/>
+# |+<path d="m110 19 6 13 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z" fill="#e39936" stroke="#e39936" stroke-width="3"/>
+# |+<path d="m110 17 6 13 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z" fill="#fff9d0" stroke="#fffde5" stroke-width="2"/>
+# |+<use href="#star" x="41" y="41" fill="#f7ab4d"/><use href="#star" x="164" y="22" fill="#a19af4"/>
+# |+<use href="#star" x="188" y="53" fill="#ffcb5e"/><use href="#star" x="89" y="16" fill="white"/>
+# |+<g fill="none" stroke-width="4" stroke-linecap="round">
+# |+<path d="m12 63 10-2m33-41-3-6m111 59 6 5" stroke="#9987ed"/>
+# |+<path d="m38 78 8-6m149-52-7 6" stroke="#65c9e7"/>
+# |+<path d="M20 24l4 4m132 25 3-2m47 19 2 1" stroke="#ff9a88"/>
+# |+</g></svg>
+# |diff --git a/assets/physics-objects.svg b/assets/physics-objects.svg
+# |new file mode 100644
+# |index 0000000000000000000000000000000000000000..8823adc7cd3dc46317a6d2181aa99f6e5f8daf2f
+# |--- /dev/null
+# |+++ b/assets/physics-objects.svg
+# |@@ -0,0 +1,131 @@
+# |+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" stroke-linecap="round" stroke-linejoin="round">
+# |+<defs>
+# |+  <linearGradient id="violet" x2=".8" y2="1"><stop stop-color="#cac6ff"/><stop offset=".5" stop-color="#8982eb"/><stop offset="1" stop-color="#5544a1"/></linearGradient>
+# |+  <linearGradient id="blue" x2=".6" y2="1"><stop stop-color="#baffff"/><stop offset=".48" stop-color="#69c4fc"/><stop offset="1" stop-color="#5c62c4"/></linearGradient>
+# |+  <linearGradient id="gold" x2=".4" y2="1"><stop stop-color="#fff9ae"/><stop offset=".4" stop-color="#ffcf61"/><stop offset="1" stop-color="#ed7a48"/></linearGradient>
+# |+  <linearGradient id="coral" x2=".7" y2="1"><stop stop-color="#ffd1c8"/><stop offset=".5" stop-color="#ff8a80"/><stop offset="1" stop-color="#d94968"/></linearGradient>
+# |+  <linearGradient id="ice" x2="1" y2=".1"><stop stop-color="#bcbcf5"/><stop offset=".33" stop-color="#fff"/><stop offset=".61" stop-color="#effaff"/><stop offset="1" stop-color="#8a99d9"/></linearGradient>
+# |+  <radialGradient id="sun" cx=".32" cy=".27" r=".73"><stop stop-color="#fffac8"/><stop offset=".55" stop-color="#ffd565"/><stop offset="1" stop-color="#f79459"/></radialGradient>
+# |+  <radialGradient id="orb" cx=".3" cy=".25" r=".8"><stop stop-color="#fff"/><stop offset=".2" stop-color="#a7f2ff"/><stop offset=".62" stop-color="#879cff"/><stop offset="1" stop-color="#6542b1"/></radialGradient>
+# |+  <radialGradient id="shade"><stop stop-color="#503c99" stop-opacity=".23"/><stop offset="1" stop-color="#563e8a" stop-opacity="0"/></radialGradient>
+# |+  <ellipse id="shadow" cx="50" cy="89" rx="35" ry="6" fill="url(#shade)"/>
+# |+  <path id="star" fill="#fff" d="M0-7Q1-1 6 0Q1 1 0 7Q-1 1-6 0Q-1-1 0-7"/>
+# |+  <path id="ray" d="M0-34v-6" stroke="#f19543" stroke-width="3.5"/>
+# |+</defs>
+# |+<!-- 光的色散 -->
+# |+<g>
+# |+  <use href="#shadow"/>
+# |+  <path fill="url(#violet)" d="m11 75 36-62 18 7 24 57-27 8z"/>
+# |+  <path fill="url(#blue)" d="m11 75 36-62 15 72z"/>
+# |+  <path fill="#c4f9ff" d="M47 13 65 20 89 77 62 85Z" opacity=".7"/>
+# |+  <path fill="#7869c7" d="m11 75 29-11 49 13-27 8z"/>
+# |+  <path fill="#b9fdff" d="m40 64 7-51 15 72z" opacity=".55"/>
+# |+  <path d="m6 38 21 11 28-7" stroke="#fff" stroke-width="5" fill="none"/>
+# |+  <path d="M55 39 93 16v7L55 43Z" fill="#ff736c"/><path d="m55 42 38-19v8L55 44Z" fill="#ffbd4a"/>
+# |+  <path d="m55 43 38-12v7L55 45Z" fill="#ffffaa"/><path d="m55 44 38-6v7L55 46Z" fill="#57dfc0"/>
+# |+  <path d="m55 45 38 0v7L55 47Z" fill="#579fff"/><path d="m55 46 38 6v8L55 48Z" fill="#9371ef"/>
+# |+  <path d="m11 75 36-62 18 7 24 57-27 8zM47 13l15 72" stroke="#fff" opacity=".82" stroke-width="2" fill="none"/>
+# |+  <use href="#star" x="23" y="24"/><use href="#star" x="38" y="63"/>
+# |+</g>
+# |+<!-- 浮力 -->
+# |+<g transform="translate(100)">
+# |+  <use href="#shadow"/><g transform="rotate(12 50 45)">
+# |+  <path d="M37 59 44 78h12l7-19" fill="none" stroke="#61569c" stroke-width="2.4"/>
+# |+  <path d="m41 74 18 0-2 10q-7 4-14 0Z" fill="url(#gold)"/><rect x="39" y="73" width="22" height="5" rx="2" fill="#aa6764"/>
+# |+  <path d="M50 8c-33 0-42 32-12 55h24C92 40 83 8 50 8" fill="url(#violet)"/>
+# |+  <path d="M50 8c-20 0-28 29-8 55h16C78 37 70 8 50 8" fill="url(#ice)"/>
+# |+  <path d="M50 8c-7 0-11 28-3 55h6c8-27 4-55-3-55" fill="url(#coral)"/>
+# |+  <path d="M23 44Q49 55 77 44l-4 7q-23 9-46 0Z" fill="url(#gold)"/>
+# |+  <rect x="37" y="60" width="26" height="6" rx="3" fill="url(#violet)"/>
+# |+  <path d="M28 29q2-7 9-11" fill="none" stroke="#fff" stroke-width="3"/>
+# |+  </g><use href="#star" x="18" y="52"/><use href="#star" x="82" y="15"/>
+# |+</g>
+# |+<!-- 电路 -->
+# |+<g transform="translate(200)">
+# |+  <use href="#shadow"/><g transform="rotate(18 50 49)">
+# |+  <g transform="translate(50 44)">
+# |+    <use href="#ray"/><use href="#ray" transform="rotate(45)"/><use href="#ray" transform="rotate(-45)"/><use href="#ray" transform="rotate(90)"/><use href="#ray" transform="rotate(-90)"/>
+# |+  </g>
+# |+  <path d="M50 16a27 27 0 0 0-19 46q6 6 6 12h26q0-6 6-12a27 27 0 0 0-19-46Z" fill="url(#sun)" stroke="#f7ae4a" stroke-width="2"/>
+# |+  <path d="M45 71 39 44l7 5 4-6 4 6 7-5-6 27" fill="none" stroke="#bf7060" stroke-width="3"/>
+# |+  <path d="M36 69h28v8c0 15-28 15-28 0Z" fill="url(#violet)"/>
+# |+  <path d="m36 73 28-2m-27 10 26-2" stroke="#d6deff" stroke-width="4"/>
+# |+  <path d="M31 41q2-10 11-14" stroke="white" stroke-width="5" fill="none"/>
+# |+  </g><use href="#star" x="72" y="48"/>
+# |+</g>
+# |+<!-- 运动与力 -->
+# |+<g transform="translate(0 100)">
+# |+  <use href="#shadow"/><g transform="rotate(42 50 48)">
+# |+  <path d="M40 69Q37 84 50 101Q63 84 60 69" fill="url(#coral)"/><path d="M44 70q-3 13 6 22 9-9 6-22" fill="#ffdc75"/>
+# |+  <path d="M37 40q-17 6-13 36l15-14h22l15 14q4-30-13-36" fill="url(#violet)"/>
+# |+  <path fill="url(#ice)" stroke="#8784c3" stroke-width="1.5" d="M50 1Q24 24 38 66h24Q76 24 50 1"/>
+# |+  <path fill="url(#coral)" d="M50 1Q41 9 38 21q12 4 24 0Q59 9 50 1"/>
+# |+  <rect x="37" y="64" width="26" height="7" rx="3" fill="#5c518e"/>
+# |+  <circle cx="50" cy="37" r="10" fill="url(#orb)" stroke="#7468b0" stroke-width="3"/>
+# |+  <path d="M50 51q-6 5 0 30 6-25 0-30" fill="url(#coral)"/></g>
+# |+  <path d="m15 57 14-15m15 41 14-15" stroke="#f7a15b" stroke-width="2.5"/><use href="#star" x="32" y="20"/>
+# |+</g>
+# |+<!-- 万有引力 -->
+# |+<g transform="translate(100 100)">
+# |+  <use href="#shadow"/><g transform="rotate(-28 50 49)">
+# |+  <ellipse cx="50" cy="49" rx="47" ry="12" stroke="url(#violet)" stroke-width="7" fill="none"/>
+# |+  <circle cx="50" cy="49" r="31" fill="url(#sun)"/>
+# |+  <path d="M20 42q30 10 60 0M27 30q23 9 46 0M29 71q21 4 42 0" stroke="#f89463" stroke-width="4" opacity=".55" fill="none"/>
+# |+  <path d="M3 49c0 16 94 16 94 0" fill="none" stroke="url(#violet)" stroke-width="7"/>
+# |+  <path d="M4 48c0 13 92 13 92 0" fill="none" stroke="#e0d8ff" stroke-width="2"/>
+# |+  </g><circle cx="80" cy="16" r="7" fill="url(#orb)"/><use href="#star" x="20" y="24"/><use href="#star" x="86" y="68"/>
+# |+</g>
+# |+<!-- 磁场 -->
+# |+<g transform="translate(200 100)">
+# |+  <use href="#shadow"/><g transform="rotate(32 50 50)">
+# |+  <path d="M19 16v40a31 31 0 0 0 62 0V16H61v40a11 11 0 0 1-22 0V16Z" fill="url(#coral)"/>
+# |+  <path d="M19 16v40q0 24 22 30-17-8-16-30V16" fill="#ffc5a3"/>
+# |+  <path d="M80 18v38q-1 22-21 29" fill="none" stroke="#bb5060" stroke-width="3"/>
+# |+  <path d="M19 16h20v19H19zM61 16h20v19H61z" fill="url(#ice)" stroke="#9187ba" stroke-width="1.5"/>
+# |+  <path d="M19 35h20m22 0h20" stroke="#514994" stroke-width="3"/>
+# |+  <path d="M35 66q5 8 14 8" stroke="#ffe4bd" stroke-width="3" fill="none"/></g>
+# |+  <path d="m33 8-11 18 12-3-4 15 17-22-13 3 6-10Z" fill="url(#gold)" stroke="#e49348" stroke-width="1.5"/>
+# |+</g>
+# |+<!-- 振动与波 -->
+# |+<g transform="translate(0 200)">
+# |+  <use href="#shadow"/>
+# |+  <g transform="rotate(-13 50 50)">
+# |+  <path d="M42 54Q53 37 53 22c-15 6-18 33-33 33" fill="none" stroke="url(#violet)" stroke-width="8"/>
+# |+  <path d="M15 55c21 1 21-38 41-38s14 58 31 55" fill="none" stroke="#b2aeff" stroke-width="4"/>
+# |+  <path d="M9 62c23 2 29-39 43-39 17 0 8 58 32 54" fill="none" stroke="url(#violet)" stroke-width="8"/>
+# |+  <path d="M12 44c20-1 18 33 37 33 21 0 19-44 40-42" fill="none" stroke="url(#blue)" stroke-width="9"/>
+# |+  <path d="M12 42c20-1 18 33 37 33 21 0 19-44 40-42" fill="none" stroke="#ccfaff" stroke-width="2"/>
+# |+  <circle cx="62" cy="59" r="10" fill="url(#sun)"/><circle cx="26" cy="47" r="8" fill="url(#orb)"/></g>
+# |+  <use href="#star" x="26" y="18"/>
+# |+</g>
+# |+<!-- 电磁波与通信 -->
+# |+<g transform="translate(100 200)">
+# |+  <use href="#shadow"/>
+# |+  <g transform="rotate(-30 50 50)">
+# |+  <path d="M12 50h76" stroke="#776ab4" stroke-width="6"/>
+# |+  <g id="panel"><rect x="5" y="33" width="27" height="34" rx="3" fill="url(#violet)" stroke="#7874bc" stroke-width="2"/><path d="M6 44h25M6 56h25M18 34v32" stroke="#d1e7ff" stroke-width="2"/></g><use href="#panel" x="63"/>
+# |+  <rect x="37" y="30" width="26" height="43" rx="8" fill="url(#gold)"/>
+# |+  <rect x="37" y="46" width="26" height="14" rx="2" fill="url(#ice)"/>
+# |+  <path d="M32 17c1 24 35 24 36 0" fill="url(#blue)"/>
+# |+  <ellipse cx="50" cy="17" rx="18" ry="5" fill="url(#ice)"/>
+# |+  <path stroke="#615b9a" stroke-width="3" d="M50 17V7"/>
+# |+  <circle cx="50" cy="6" r="4" fill="url(#coral)"/>
+# |+  <path fill="url(#violet)" d="M43 71h14l3 8H40z"/></g>
+# |+  <path d="M8 32Q6 16 20 11M15 31q-1-9 7-13" fill="none" stroke="#928ae8" stroke-width="3"/>
+# |+  <use href="#star" x="77" y="74"/>
+# |+</g>
+# |+<!-- 原子结构 -->
+# |+<g transform="translate(200 200)">
+# |+  <use href="#shadow"/>
+# |+  <g fill="none" stroke-width="4">
+# |+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#violet)"/>
+# |+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#coral)" transform="rotate(60 50 49)"/>
+# |+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#blue)" transform="rotate(-60 50 49)"/>
+# |+  </g>
+# |+  <circle cx="50" cy="49" r="14" fill="url(#sun)"/>
+# |+  <circle cx="60" cy="15" r="8" fill="url(#orb)"/>
+# |+  <circle cx="14" cy="68" r="7" fill="url(#coral)"/>
+# |+  <circle cx="81" cy="65" r="8" fill="url(#blue)"/>
+# |+  <use href="#star" x="44" y="45"/>
+# |+</g>
+# |+</svg>
+# |diff --git a/assets/planet.svg b/assets/planet.svg
+# |new file mode 100644
+# |index 0000000000000000000000000000000000000000..017e1f50f710f2abe53ac19d7aa2fb7ed921cb3c
+# |--- /dev/null
+# |+++ b/assets/planet.svg
+# |@@ -0,0 +1,17 @@
+# |+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+# |+  <defs>
+# |+    <radialGradient id="p" cx=".28" cy=".18" r=".84">
+# |+      <stop stop-color="#e5e9ff"/><stop offset=".35" stop-color="#ada4ff"/>
+# |+      <stop offset=".74" stop-color="#7665d8"/><stop offset="1" stop-color="#5748aa"/>
+# |+    </radialGradient>
+# |+    <linearGradient id="r" y2="1"><stop stop-color="#6e63da"/><stop offset=".46" stop-color="#90aff8"/><stop offset="1" stop-color="#70ddfc"/></linearGradient>
+# |+  </defs>
+# |+  <g transform="rotate(-31 32 32)">
+# |+    <ellipse cx="32" cy="33" rx="32" ry="9" fill="none" stroke="#8182da" stroke-width="4"/>
+# |+    <circle cx="32" cy="32" r="22" fill="url(#p)"/>
+# |+    <path d="M0 33c0 12 64 12 64 0" stroke="url(#r)" stroke-width="5" fill="none"/>
+# |+    <path d="M1 32c0 10 62 10 62 0" stroke="#fff" stroke-width="1.8" fill="none"/>
+# |+  </g>
+# |+  <path d="M50 0Q51 10 60 10Q51 11 50 21Q49 11 40 10Q49 10 50 0" fill="#ffb852"/>
+# |+  <circle cx="10" cy="16" r="4" fill="#8b89e6"/>
+# |+</svg>
+# |diff --git a/assets/progress.js b/assets/progress.js
+# |index 2c7a2dc04643cdf3b90b60e9b8bbeba3839bbd0a..8776252b900a5214d47675eb05a01b079b752329 100644
+# |--- a/assets/progress.js
+# |+++ b/assets/progress.js
+# |@@ -113,14 +113,21 @@
+# |     var normalStatuses = level === 'pro' ? statuses(payload.childId, payload.subject) : null;
+# |     var index = runs.findIndex(function (run) { return run.key === payload.key && run.subject === payload.subject && levelOf(run.level) === level; });
+# |     var old = index >= 0 ? runs[index] : null;
+# |-    var answered = new Set(payload.session.answers.filter(function (answer) {
+# |-      return answer && subjectOf(answer.id) === payload.subject && ['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0;
+# |-    }).map(function (answer) { return answer.id; }));
+# |+    var answered = new Set(), seen = new Set();
+# |+    var missed = new Set(Array.isArray(payload.session.practiceOnly) ? payload.session.practiceOnly : []);
+# |+    payload.session.answers.forEach(function (answer) {
+# |+      if (!answer || subjectOf(answer.id) !== payload.subject) return;
+# |+      if (answer.result !== 'correct' || !answer.qid || seen.has(answer.qid)) missed.add(answer.id);
+# |+      if (['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0) answered.add(answer.id);
+# |+      seen.add(answer.qid);
+# |+    });
+# |     var states = {};
+# |     Object.keys(payload.session.status).forEach(function (id) {
+# |       var state = payload.session.status[id];
+# |       if (subjectOf(id) !== payload.subject || !answered.has(id) || !state || state.src !== 'direct' ||
+# |           ['mastered', 'weak', 'shaky'].indexOf(state.s) < 0) return;
+# |+      // 即使传入的结论与作答矛盾，也不写入通关标记或星星。
+# |+      if (state.s === 'mastered' && missed.has(id)) return;
+# |       var previous = old && old.states[id];
+# |       var signature = answerSignature(payload.session.answers, id);
+# |       var unchanged = previous && previous.status === state.s && (!previous.signature || previous.signature === signature);
+# |diff --git a/assets/science-objects.svg b/assets/science-objects.svg
+# |new file mode 100644
+# |index 0000000000000000000000000000000000000000..aef1d83323d206531f360a84c44e24a17ac4fc60
+# |--- /dev/null
+# |+++ b/assets/science-objects.svg
+# |@@ -0,0 +1,223 @@
+# |+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" fill="none" stroke="#344674" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+# |+  <defs>
+# |+    <linearGradient id="blue" x2=".7" y2="1">
+# |+      <stop stop-color="#bfffff"/><stop offset=".45" stop-color="#73cffa"/><stop offset="1" stop-color="#5364cb"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="azure" x2="1" y2=".25">
+# |+      <stop stop-color="#5465b6"/><stop offset=".19" stop-color="#9adefd"/><stop offset=".4" stop-color="#94f1ff"/><stop offset="1" stop-color="#6960d1"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="sea" x2=".7" y2="1">
+# |+      <stop stop-color="#ffffaf"/><stop offset=".35" stop-color="#83f0c3"/><stop offset=".7" stop-color="#39c5c7"/><stop offset="1" stop-color="#428cc7"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="iris" x2=".5" y2="1">
+# |+      <stop stop-color="#f9e4ff"/><stop offset=".33" stop-color="#c4b3fa"/><stop offset=".72" stop-color="#8672e6"/><stop offset="1" stop-color="#574c9f"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="gold" x2=".55" y2="1">
+# |+      <stop stop-color="#ffffcb"/><stop offset=".48" stop-color="#ffe585"/><stop offset="1" stop-color="#f6955d"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="coral" x2=".6" y2="1">
+# |+      <stop stop-color="#ffcf95"/><stop offset=".4" stop-color="#ff9595"/><stop offset="1" stop-color="#d94c78"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="ice" x2=".4" y2="1">
+# |+      <stop stop-color="white"/><stop offset=".48" stop-color="#e5f8ff"/><stop offset="1" stop-color="#94b3ed"/>
+# |+    </linearGradient>
+# |+    <radialGradient id="ocean" cx=".29" cy=".18" r=".83">
+# |+      <stop stop-color="#c5ffff"/><stop offset=".43" stop-color="#54c9fd"/><stop offset=".86" stop-color="#4b68d0"/><stop offset="1" stop-color="#7a8cef"/>
+# |+    </radialGradient>
+# |+    <radialGradient id="shade">
+# |+      <stop stop-color="#3f468b" stop-opacity=".38"/><stop offset="1" stop-color="#4a4999" stop-opacity="0"/>
+# |+    </radialGradient>
+# |+    <ellipse id="s" cx="50" cy="87" rx="39" ry="7" fill="url(#shade)" stroke="none"/>
+# |+    <path id="star" fill="url(#gold)" stroke-width="1.2" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8Z"/>
+# |+    <path id="glint" fill="white" stroke="none" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8Z"/>
+# |+    <path id="shine" stroke="#fff" stroke-width="3" d="M0 0q3-6 10-8"/>
+# |+  </defs>
+# |+  <!-- 一年级：生长与观察 -->
+# |+  <g>
+# |+    <use href="#s"/>
+# |+    <path fill="url(#azure)" d="M27 57h46l-5 24c-1 10-35 10-36 0Z"/>
+# |+    <path fill="url(#gold)" d="M25 52q25-8 50 0v10c-9 5-41 5-50 0Z"/>
+# |+    <ellipse cx="50" cy="52" rx="25" ry="5" fill="#625074"/>
+# |+    <path d="M50 54q-3-16 9-30M50 49q-2-7-13-13" stroke-width="5"/>
+# |+    <path d="M50 54q-3-16 9-30M50 49q-2-7-13-13" stroke="#7ddc9e" stroke-width="2"/>
+# |+    <path fill="url(#sea)" d="M44 42Q19 50 12 22Q41 17 44 42ZM54 35Q54 10 86 11Q83 42 54 35Z"/>
+# |+    <path d="M43 41 25 30m30 4 18-15m-9 7 1-7" stroke="#2b9294"/>
+# |+    <path d="M59 23q2-5 9-7M20 26l6-1M36 70l1 6" stroke="white" stroke-width="3"/>
+# |+    <circle cx="44" cy="74" r="1.7" fill="#344674"/><circle cx="56" cy="74" r="1.7" fill="#344674"/>
+# |+    <path d="M47 78q3 3 6 0"/>
+# |+    <use href="#star" x="43" y="14"/><use href="#star" transform="translate(85 51) scale(.7)"/>
+# |+  </g>
+# |+  <g transform="translate(100)">
+# |+    <use href="#s"/>
+# |+    <path fill="url(#sea)" d="M16 64c12-7 37 5 45-9s24-12 23 4c0 7-4 13 6 15-2 12-81 19-80 1q0-7 6-11Z"/>
+# |+    <path d="M69 47q0-9-4-17m12 15 6-22" stroke-width="3"/>
+# |+    <circle cx="64" cy="29" r="4" fill="url(#blue)"/><circle cx="84" cy="22" r="4" fill="url(#blue)"/>
+# |+    <circle cx="70" cy="54" r="2" fill="#334667"/><circle cx="80" cy="53" r="2" fill="#334667"/>
+# |+    <path d="M73 58q3 4 5 0"/>
+# |+    <ellipse cx="67" cy="60" rx="4" ry="2" fill="#ff949e" stroke="none"/>
+# |+    <circle cx="37" cy="46" r="26" fill="url(#iris)"/>
+# |+    <path d="M53 66c8-10 5-32-10-34-24-4-26 26-9 27 14 2 15-17 5-16-7 0-5 7-3 7" stroke-width="6" stroke="#65519c"/>
+# |+    <path d="M53 66c8-10 5-32-10-34-24-4-26 26-9 27 14 2 15-17 5-16-7 0-5 7-3 7" stroke-width="3" stroke="#fff2ac"/>
+# |+    <use href="#shine" x="18" y="36"/>
+# |+    <path d="M17 75q3 5 17 5" stroke="#fff" stroke-width="3"/>
+# |+    <use href="#star" x="55" y="15"/><use href="#glint" x="51" y="49"/>
+# |+  </g>
+# |+  <!-- 二年级：家园与磁力 -->
+# |+  <g transform="translate(200)">
+# |+    <use href="#s"/>
+# |+    <path d="M72 10a15 15 0 1 0 16 20Q66 32 72 10Z" fill="url(#gold)"/>
+# |+    <ellipse cx="50" cy="77" rx="41" ry="9" fill="url(#sea)"/>
+# |+    <path d="M21 50 42 24l20 26v26q-21 4-41-1Z" fill="url(#ice)"/>
+# |+    <path d="M62 50h18v23l-18 3Z" fill="url(#blue)"/>
+# |+    <path d="M42 23h21l23 29H61Z" fill="url(#iris)"/>
+# |+    <path d="M47 30h20m-15 7h22m-16 8h20" stroke="#eee4ff" opacity=".7"/>
+# |+    <path d="M13 51 41 18l28 33-5 6-23-27-23 27Z" fill="url(#blue)"/>
+# |+    <path d="M20 48 40 24" stroke="white" stroke-width="3"/>
+# |+    <circle cx="41" cy="46" r="6" fill="url(#gold)"/>
+# |+    <path d="M35 77V63a7 7 0 0 1 14 0v14Z" fill="url(#coral)"/>
+# |+    <path d="M68 58h7v9h-7Z" fill="url(#gold)"/>
+# |+    <circle cx="45" cy="68" r="1"/>
+# |+    <use href="#star" x="15" y="18"/><use href="#glint" x="67" y="37"/>
+# |+  </g>
+# |+  <g transform="translate(300)">
+# |+    <use href="#s"/>
+# |+    <g transform="translate(-2 2) rotate(35 50 50)">
+# |+      <path d="M18 17h19v36a13 13 0 0 0 26 0V17h19v36a32 32 0 0 1-64 0Z" fill="url(#blue)"/>
+# |+      <path d="M18 17h19v36a13 13 0 0 0 13 13v19a32 32 0 0 1-32-32Z" fill="url(#coral)"/>
+# |+      <path d="M18 17h19v15H18Zm45 0h19v15H63Z" fill="url(#ice)"/>
+# |+      <path d="M23 39v15q0 16 17 24M68 38v10m-45-26v5m45-5v5" stroke="white" stroke-width="3"/>
+# |+      <path d="M76 39v14q0 18-19 26" stroke="#5661be" stroke-width="4"/>
+# |+      <path d="M54 10 42 28l7 1-2 13 11-19h-7Z" fill="url(#gold)"/>
+# |+    </g>
+# |+    <use href="#star" x="24" y="19"/><use href="#star" x="86" y="71"/>
+# |+    <path d="m76 15 5-7m1 12 9-4" stroke="#7783cb" stroke-width="3"/>
+# |+  </g>
+# |+  <!-- 三年级：天气与方向 -->
+# |+  <g transform="translate(0 100)">
+# |+    <use href="#s" transform="translate(10 10) scale(.8 .9)"/>
+# |+    <path d="M63 8v6m0 40v6m-26-26h6m40 0h7M45 16l4 4m28 28 5 5M45 52l4-4m28-28 5-5" stroke="#e5944f" stroke-width="4"/>
+# |+    <circle cx="63" cy="34" r="16" fill="url(#gold)"/>
+# |+    <use href="#shine" x="52" y="31"/>
+# |+    <path d="M23 67a13 13 0 0 1-1-26c1-23 34-24 38-4q14-4 16 11c14 4 10 20-1 20Z" fill="url(#ice)"/>
+# |+    <path d="M18 46q6-3 10 0m25-9q2 4 1 8m8-2q6-3 8 4" stroke="#92bce9" stroke-width="3"/>
+# |+    <path d="M28 39q2-8 11-9m-24 24q0-4 3-5" stroke="white" stroke-width="4"/>
+# |+    <path d="M30 72q-13 9-6 12t6-12Zm19 0q-13 10-6 14t6-14Zm19 1q-13 8-6 11t6-11Z" fill="url(#blue)"/>
+# |+    <use href="#star" x="17" y="23"/><use href="#glint" x="62" y="56"/>
+# |+  </g>
+# |+  <g transform="translate(100 100)">
+# |+    <use href="#s"/>
+# |+    <circle cx="50" cy="17" r="9" fill="url(#gold)"/>
+# |+    <circle cx="50" cy="17" r="4" fill="url(#ice)"/>
+# |+    <circle cx="50" cy="55" r="34" fill="url(#iris)"/>
+# |+    <circle cx="50" cy="52" r="34" fill="url(#gold)"/>
+# |+    <circle cx="50" cy="52" r="28" fill="url(#ocean)"/>
+# |+    <path d="M50 28v6m0 36v6M26 52h6m36 0h6M33 35l3 3m28 28 3 3M33 69l3-3m28-28 3-3" stroke="white" stroke-width="2.5"/>
+# |+    <g transform="rotate(34 50 52)">
+# |+      <path d="M50 25 59 52l-9 27-9-27Z" fill="url(#ice)"/>
+# |+      <path d="M50 25 59 52H41Z" fill="url(#coral)"/>
+# |+      <path d="M50 25 59 52l-9 27Z" fill="#363c98" opacity=".26" stroke="none"/>
+# |+      <circle cx="50" cy="52" r="5" fill="url(#gold)"/>
+# |+    </g>
+# |+    <use href="#shine" x="24" y="37"/>
+# |+    <use href="#star" x="17" y="18"/><use href="#star" x="85" y="74"/>
+# |+  </g>
+# |+  <!-- 四年级：空气与矿物 -->
+# |+  <g transform="translate(200 100)">
+# |+    <use href="#s" transform="translate(25 1) scale(.5 1)"/>
+# |+    <path d="M39 58l6 21h10l6-21" stroke-width="2.5"/>
+# |+    <path d="M41 74h18l-2 11q-7 4-14 0Z" fill="url(#gold)"/>
+# |+    <path d="M42 78h16"/>
+# |+    <path d="M40 66Q20 49 20 34C20 0 80 0 80 34Q80 49 60 66Z" fill="url(#iris)"/>
+# |+    <path d="M44 66C25 35 32 9 50 9S75 35 56 66Z" fill="url(#blue)"/>
+# |+    <path d="M48 66Q39 25 50 9Q61 25 52 66Z" fill="url(#gold)"/>
+# |+    <path d="M23 45q6 11 13 4 6 11 14 3 9 8 14-3 8 6 13-4" stroke="#fff4c9" stroke-width="3"/>
+# |+    <path d="M40 62q10 3 20 0v7H40Z" fill="url(#coral)"/>
+# |+    <use href="#shine" x="26" y="29"/>
+# |+    <path d="M36 33q0-9 5-15" stroke="white" stroke-width="3"/>
+# |+    <use href="#star" x="84" y="54"/><use href="#star" x="14" y="45"/><use href="#glint" x="64" y="34"/>
+# |+  </g>
+# |+  <g transform="translate(300 100)">
+# |+    <use href="#s"/>
+# |+    <path d="M14 76q5-21 23-17 13-11 24 5 24-3 26 15-28 17-73 2Z" fill="url(#iris)"/>
+# |+    <path d="M38 69 28 27 42 8l18 14 3 44-13 11Z" fill="url(#iris)"/>
+# |+    <path d="M28 27 43 34 60 22 42 8l1 26 7 43" fill="url(#ice)"/>
+# |+    <path d="M28 27 43 34l7 43-12-8Z" fill="url(#blue)"/>
+# |+    <path d="M52 71 65 36l19-8 2 22-22 28Z" fill="url(#sea)"/>
+# |+    <path d="M65 36 74 51l12-1-2-22-10 23-14 24" fill="url(#ice)"/>
+# |+    <path d="M29 76 11 56l1-18 19 5 15 30Z" fill="url(#blue)"/>
+# |+    <path d="M11 56 26 55l5-12-19-5 14 17 13 19" fill="url(#ice)"/>
+# |+    <path d="M37 42 40 54m11-20 5-4M18 60l6 7" stroke="white" stroke-width="2.5"/>
+# |+    <use href="#star" x="16" y="21"/><use href="#star" x="68" y="16"/><use href="#glint" x="50" y="46"/>
+# |+    <path d="M35 80 47 62l10 5 6 15Z" fill="url(#gold)"/>
+# |+  </g>
+# |+  <!-- 五年级：微观世界与造船 -->
+# |+  <g transform="translate(0 200)">
+# |+    <use href="#s"/>
+# |+    <path d="M52 24C92 29 91 79 54 83H36V72h18c25-3 24-32-2-36Z" fill="url(#iris)"/>
+# |+    <path d="M64 31q12 5 14 16" stroke="white" stroke-width="3"/>
+# |+    <path d="M21 64h37v5H21Z" fill="url(#blue)"/>
+# |+    <path d="M26 64v-4h17v4Z" fill="url(#sea)"/>
+# |+    <path d="M30 80q-9-4 0-11h20q9 7 0 11Z" fill="url(#gold)"/>
+# |+    <path d="M17 88c0-10 6-11 14-11h37q11 0 12 11Z" fill="url(#blue)"/>
+# |+    <path d="M26 81h30" stroke="white" stroke-width="2"/>
+# |+    <g transform="rotate(28 45 32)">
+# |+      <rect x="39" y="9" width="12" height="47" rx="2" fill="url(#ice)"/>
+# |+      <rect x="36" y="7" width="18" height="8" rx="2" fill="url(#iris)"/>
+# |+      <rect x="34" y="15" width="22" height="30" rx="3" fill="url(#azure)"/>
+# |+      <rect x="32" y="42" width="26" height="7" rx="2" fill="url(#gold)"/>
+# |+      <path d="M39 20v16" stroke="white" stroke-width="3"/>
+# |+    </g>
+# |+    <circle cx="59" cy="32" r="10" fill="url(#blue)"/>
+# |+    <circle cx="59" cy="32" r="5" fill="url(#gold)"/>
+# |+    <use href="#star" x="21" y="23"/><use href="#star" x="82" y="17"/>
+# |+  </g>
+# |+  <g transform="translate(100 200)">
+# |+    <use href="#s"/>
+# |+    <path d="M28 78 13 60q47 6 77-1L77 78Z" fill="url(#blue)"/>
+# |+    <path d="M17 65q44 6 69-1l-3 6q-48 6-61 1Z" fill="url(#coral)"/>
+# |+    <path d="M48 61V12" stroke-width="3"/>
+# |+    <path d="M48 9 70 14l-22 6Z" fill="url(#coral)"/>
+# |+    <path d="M45 11Q16 35 14 58Q29 53 45 55Z" fill="url(#ice)"/>
+# |+    <path d="M45 11Q22 40 14 58Q27 51 33 52Z" fill="url(#sea)"/>
+# |+    <path d="M52 22Q77 35 82 54Q68 51 52 57Z" fill="url(#gold)"/>
+# |+    <path d="m57 32 9 7m-36 4 9-19" stroke="white" stroke-width="3"/>
+# |+    <path d="M10 79q7 2 13-5 8 10 17 1 10 10 20 0 9 9 18-1 5 6 13 5-16 15-42 8-27 5-39-8Z" fill="url(#sea)"/>
+# |+    <path d="M21 81h7m8 2h8m19 0h12" stroke="white" stroke-width="2"/>
+# |+    <use href="#star" x="16" y="24"/><use href="#star" x="85" y="31"/>
+# |+  </g>
+# |+  <!-- 六年级：地球与宇宙 -->
+# |+  <g transform="translate(200 200)">
+# |+    <use href="#s" transform="translate(5 1) scale(.85 1)"/>
+# |+    <path d="M45 65h10v18H45Z" fill="url(#gold)"/>
+# |+    <path d="M25 87q2-8 25-8t25 8Z" fill="url(#iris)"/>
+# |+    <g transform="rotate(24 50 42)">
+# |+      <path d="M50 6v71m0-67a32 32 0 1 0 0 64" stroke-width="6"/>
+# |+      <path d="M50 6v71m0-67a32 32 0 1 0 0 64" stroke="#ffe185" stroke-width="3"/>
+# |+      <circle cx="50" cy="42" r="27" fill="url(#ocean)"/>
+# |+      <g fill="url(#sea)" stroke="#3568aa" stroke-width="1.25">
+# |+        <path d="M23 42q0-20 20-26l7 6-7 7-7 1-1 6 5 2 4-3 8 4-6 5-5-2-4 6-8-3Z"/>
+# |+        <path d="M36 47q-9 0-6 7l8 12 6 2 1-8 8-8-4-6-8-3Z"/>
+# |+        <path d="M62 18 54 31l3 8 7 4 1 10 5 4 7-14q0-16-15-25Z"/>
+# |+      </g>
+# |+      <path d="M24 41q26 7 52 0M50 15q23 26 0 54-23-27 0-54" stroke="white" opacity=".4"/>
+# |+      <path d="M30 32q5-10 15-11" stroke="white" stroke-width="3"/>
+# |+    </g>
+# |+    <use href="#star" x="83" y="54"/><use href="#star" x="17" y="16"/>
+# |+  </g>
+# |+  <g transform="translate(300 200)">
+# |+    <use href="#s" transform="translate(15 0) scale(.7 1)"/>
+# |+    <g transform="rotate(-28 50 50)">
+# |+      <ellipse cx="50" cy="50" rx="47" ry="14" fill="url(#gold)"/>
+# |+      <ellipse cx="50" cy="50" rx="39" ry="8" fill="#545699"/>
+# |+      <circle cx="50" cy="50" r="28" fill="url(#ocean)"/>
+# |+      <path d="M28 33q22 8 44 0l3 5q-25 9-50 0Zm-6 16q28 8 56 0l-1 6q-27 7-54 0ZM28 67q22 4 44 0l-5 5H33Z" fill="url(#iris)" stroke="none"/>
+# |+      <path d="M26 41q24 8 48 0M34 28q16 5 32 0" stroke="#9bffe9" stroke-width="3"/>
+# |+      <path d="M3 50a47 14 0 0 0 94 0h-8a39 8 0 0 1-78 0Z" fill="url(#gold)"/>
+# |+      <path d="M11 55q20 9 55 5" stroke="white" stroke-width="2"/>
+# |+      <use href="#shine" x="34" y="36"/>
+# |+    </g>
+# |+    <use href="#star" x="22" y="24"/><use href="#star" x="69" y="15"/><use href="#glint" x="59" y="40"/>
+# |+    <circle cx="80" cy="76" r="7" fill="url(#coral)"/>
+# |+    <circle cx="78" cy="74" r="2" fill="#fff" stroke="none"/>
+# |+  </g>
+# |+</svg>
+# |diff --git a/assets/site.css b/assets/site.css
+# |index ffbf839a9af9056976cca2ad3534e2cdfc9b275e..37dd6df36da486911a4d2fb2fc563791fba69186 100644
+# |--- a/assets/site.css
+# |+++ b/assets/site.css
+# |@@ -11,46 +11,46 @@
+# | /* 莫兰迪雾紫、奶油黄与灰蓝：UI 与 Canvas 共用这些语义色值。 */
+# | :root {
+# |   color-scheme: light;
+# |-  --bg: #f4f1f4;
+# |-  --bg-elev: #fffcf9;
+# |-  --bg-muted: #e9e7ee;
+# |-  --text: #34313f;
+# |-  --muted: #665f70;
+# |-  --line: #d9d2de;
+# |-  --field-line: #92809d;
+# |-  --purple: #786685;
+# |-  --purple-soft: #ece5ef;
+# |-  --blue: #526d83;
+# |-  --blue-soft: #e0e8ee;
+# |-  --yellow: #796038;
+# |-  --yellow-soft: #f1e6ca;
+# |-  --brand: #786685;
+# |-  --brand-strong: #5e4c6c;
+# |-  --brand-soft: #ece5ef;
+# |+  --bg: #f2f3ff;
+# |+  --bg-elev: #fff;
+# |+  --bg-muted: #f0effb;
+# |+  --text: #282849;
+# |+  --muted: #606481;
+# |+  --line: #dcdeef;
+# |+  --field-line: #b9bfdb;
+# |+  --purple: #7364bd;
+# |+  --purple-soft: #eae6fc;
+# |+  --blue: #456899;
+# |+  --blue-soft: #e3f1ff;
+# |+  --yellow: #8c5b22;
+# |+  --yellow-soft: #fff0cf;
+# |+  --brand: #6459bb;
+# |+  --brand-strong: #514898;
+# |+  --brand-soft: #ebe9ff;
+# |   --on-brand: #fffcff;
+# |   --junior: #786185;
+# |   --junior-soft: #e8e0ed;
+# |-  --focus: #6a527b;
+# |-  --shadow: 0 2px 5px rgb(66 53 78 / 4%), 0 12px 30px rgb(66 53 78 / 7%);
+# |-  --header-shadow: 0 6px 24px rgb(66 53 78 / 5%);
+# |+  --focus: #5948c6;
+# |+  --shadow: 0 2px 5px #3a358405, 0 12px 30px #454d9d10;
+# |+  --header-shadow: 0 4px 24px #5355ac0b;
+# |   --control-shadow: inset 0 1px 0 rgb(255 255 255 / 65%);
+# |-  --radius: 14px;
+# |+  --radius: 20px;
+# |   --radius-sm: 10px;
+# |-  --header-bg: #f4eff5;
+# |+  --header-bg: #fbfaff;
+# |   --logo-sheet: #ece5ef;
+# |   --logo-fold: #fffcf9;
+# |-  --page-wash: radial-gradient(ellipse at 8% 0%, rgb(193 173 202 / 20%), transparent 52%), radial-gradient(ellipse at 96% 72%, rgb(169 192 210 / 20%), transparent 55%), linear-gradient(150deg, #f5f0f6 0%, #f6f2e8 48%, #edf2f6 100%);
+# |-  --header-wash: linear-gradient(115deg, #f1eaf5 0%, #f7f2e5 52%, #e7eef4 100%);
+# |-  --surface-wash: linear-gradient(135deg, #fffcf9 0%, #f6f2f7 100%);
+# |-  --brand-gradient: linear-gradient(125deg, #786685 0%, #566d83 100%);
+# |-  --overlay: rgb(43 39 51 / 48%);
+# |+  --page-wash: radial-gradient(ellipse at 96% 4%, #cddffd, transparent 49%), radial-gradient(ellipse at 2% 35%, #e6deff, transparent 45%), linear-gradient(152deg, #fafaff, #f6f5ff 43%, #fff7ea 72%, #dfebff);
+# |+  --header-wash: linear-gradient(105deg, #ffffff, #f8f7ff 62%, #f0f5ff);
+# |+  --surface-wash: linear-gradient(132deg, white, #fcfcff);
+# |+  --brand-gradient: linear-gradient(112deg, #7660cc, #5b64be 60%, #516dbb);
+# |+  --overlay: rgb(29 31 67 / 45%);
+# |   --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+# |   --fs: 16px;
+# |-  --ok: #496650;
+# |-  --ok-bg: #e1e9e0;
+# |+  --ok: #287661;
+# |+  --ok-bg: #dff5ed;
+# |   --on-ok: #ffffff;
+# |-  --bad: #8e545e;
+# |-  --bad-bg: #f0dfe2;
+# |+  --bad: #a14360;
+# |+  --bad-bg: #ffebee;
+# |   --on-bad: #ffffff;
+# |   --warn: #796038;
+# |   --warn-bg: #f1e6ca;
+# |@@ -58,17 +58,17 @@
+# |   --unk-bg: #e2e8ef;
+# |   --accent: #607c91;
+# |   --panel: #fffcf9;
+# |-  --node-primary: #617b90;
+# |-  --node-primary-bg: #dfe8ee;
+# |-  --node-junior: #877491;
+# |-  --node-junior-bg: #e8e0ed;
+# |-  --node-senior: #95804d;
+# |-  --node-senior-bg: #f1e7c8;
+# |-  --node-current-bg: #d4e1eb;
+# |-  --node-current-border: #4f6c83;
+# |-  --node-text: #34313f;
+# |-  --edge: #6a7387;
+# |-  --edge-soft: #788092;
+# |+  --node-primary: #6192bb;
+# |+  --node-primary-bg: #deefff;
+# |+  --node-junior: #9683d3;
+# |+  --node-junior-bg: #ebe5ff;
+# |+  --node-senior: #d7a956;
+# |+  --node-senior-bg: #fff0c8;
+# |+  --node-current-bg: #d5e6ff;
+# |+  --node-current-border: #5571cf;
+# |+  --node-text: #282849;
+# |+  --edge: #7783ab;
+# |+  --edge-soft: #9da1c3;
+# |   --hard-bg: #f1e6ca;
+# |   --hard-fg: #796038;
+# |   --soft-bg: #e2e8ef;
+# |@@ -83,14 +83,16 @@
+# |   --diagram-shaky: #796038;
+# |   --diagram-text: #34313f;
+# |   --diagram-edge: #6d7e91;
+# |+  --edge-focus: #685bc1;
+# |+  --edge-trace: #3286bc;
+# | }
+# |@SPACE@
+# | /* 学科只调整雾紫 / 灰蓝重心，保持全站属于同一套色系。 */
+# | body.subject-science {
+# |-  --brand: #526d83;
+# |-  --brand-strong: #40596e;
+# |-  --brand-soft: #e0e8ee;
+# |-  --brand-gradient: linear-gradient(125deg, #526d83 0%, #746383 100%);
+# |+  --brand: #436ca3;
+# |+  --brand-strong: #355582;
+# |+  --brand-soft: #e3f1ff;
+# |+  --brand-gradient: linear-gradient(122deg, #4078ad, #5765b8);
+# |   --focus: #526d83;
+# |   --accent: #607c91;
+# |   --logo-sheet: #dce6ee;
+# |@@ -98,36 +100,36 @@ body.subject-science {
+# |@SPACE@
+# | :root[data-theme="dark"] {
+# |   color-scheme: dark;
+# |-  --bg: #22222c;
+# |-  --bg-elev: #2d2d39;
+# |-  --bg-muted: #383744;
+# |-  --text: #efebf1;
+# |-  --muted: #c0b7c5;
+# |-  --line: #514b5a;
+# |-  --field-line: #9d91ab;
+# |+  --bg: #121429;
+# |+  --bg-elev: #20243f;
+# |+  --bg-muted: #2c3150;
+# |+  --text: #f3f3ff;
+# |+  --muted: #bbc1e1;
+# |+  --line: #393f64;
+# |+  --field-line: #626a90;
+# |   --purple: #c1adc9;
+# |   --purple-soft: #463b50;
+# |   --blue: #b0c4d2;
+# |   --blue-soft: #354552;
+# |   --yellow: #d7c28e;
+# |-  --yellow-soft: #4a4130;
+# |-  --brand: #c1adc9;
+# |-  --brand-strong: #e0cfe6;
+# |-  --brand-soft: #463b50;
+# |-  --on-brand: #302637;
+# |+  --yellow-soft: #493a2f;
+# |+  --brand: #b8adfe;
+# |+  --brand-strong: #d5ccff;
+# |+  --brand-soft: #393666;
+# |+  --on-brand: #20203e;
+# |   --junior: #bba8c9;
+# |   --junior-soft: #3b3344;
+# |-  --focus: #d4bfde;
+# |+  --focus: #b7b3ff;
+# |   --shadow: 0 2px 5px rgb(13 11 19 / 22%), 0 14px 30px rgb(13 11 19 / 25%);
+# |   --header-shadow: 0 6px 24px rgb(13 11 19 / 18%);
+# |   --control-shadow: inset 0 1px 0 rgb(235 224 242 / 7%);
+# |-  --header-bg: #2b2835;
+# |+  --header-bg: #1b203d;
+# |   --logo-sheet: #51425c;
+# |   --logo-fold: #72617e;
+# |-  --page-wash: radial-gradient(ellipse at 8% 0%, rgb(137 108 153 / 12%), transparent 52%), radial-gradient(ellipse at 96% 72%, rgb(112 143 169 / 12%), transparent 55%), linear-gradient(150deg, #26222f 0%, #29282c 48%, #222a34 100%);
+# |-  --header-wash: linear-gradient(115deg, #302839 0%, #34312f 52%, #283441 100%);
+# |-  --surface-wash: linear-gradient(135deg, #34313e 0%, #2b2f3b 100%);
+# |-  --brand-gradient: linear-gradient(125deg, #c4b0cf 0%, #b3c5d1 100%);
+# |+  --page-wash: radial-gradient(ellipse at 93% 0%, #273874, transparent 54%), radial-gradient(ellipse at 0% 20%, #392c68, transparent 52%), linear-gradient(155deg, #14162f, #171934 68%, #152744);
+# |+  --header-wash: linear-gradient(120deg, #1b1c37, #1d2141, #1a2340);
+# |+  --surface-wash: linear-gradient(130deg, #252945, #1e223e);
+# |+  --brand-gradient: linear-gradient(115deg, #c9b9ff, #a8caff);
+# |   --overlay: rgb(16 14 22 / 70%);
+# |   --ok: #b1c5ae;
+# |   --ok-bg: #34463c;
+# |@@ -142,16 +144,16 @@ body.subject-science {
+# |   --accent: #b0c4d2;
+# |   --panel: #2d2d39;
+# |   --node-primary: #b0c4d2;
+# |-  --node-primary-bg: #354552;
+# |-  --node-junior: #bba8c9;
+# |-  --node-junior-bg: #3b3344;
+# |-  --node-senior: #d0bf8c;
+# |-  --node-senior-bg: #403a2b;
+# |-  --node-current-bg: #2d3e4c;
+# |-  --node-current-border: #b0c3d2;
+# |-  --node-text: #efebf1;
+# |-  --edge: #b4b0c3;
+# |-  --edge-soft: #85889c;
+# |+  --node-primary-bg: #274a6c;
+# |+  --node-junior: #a697ec;
+# |+  --node-junior-bg: #433970;
+# |+  --node-senior: #e7c579;
+# |+  --node-senior-bg: #54432c;
+# |+  --node-current-bg: #2e4776;
+# |+  --node-current-border: #8ec6ff;
+# |+  --node-text: #f6f5ff;
+# |+  --edge: #a09cd2;
+# |+  --edge-soft: #8088b2;
+# |   --hard-bg: #4a4130;
+# |   --hard-fg: #e0cc9c;
+# |   --soft-bg: #35414e;
+# |@@ -166,6 +168,8 @@ body.subject-science {
+# |   --diagram-shaky: #d7c28e;
+# |   --diagram-text: #efebf1;
+# |   --diagram-edge: #b4b0c3;
+# |+  --edge-focus: #b6a8ff;
+# |+  --edge-trace: #8de6ff;
+# | }
+# | :root[data-theme="dark"] body.subject-science {
+# |   --brand: #b0c4d2;
+# |@@ -1006,3 +1010,198 @@ a.site-about:focus-visible { outline: 2px solid var(--focus); outline-offset: 2p
+# | .continue-learning-dialog #continue-learning-location { margin-bottom: 22px; color: var(--text); font-weight: 650; }
+# | .continue-learning-actions { display: flex; gap: 10px; }
+# | .continue-learning-actions button { flex: 1; min-width: 0; min-height: 48px; }
+# |+
+# |+/* 各页面共用同一片星空，所有装饰均在可交互内容之外。 */
+# |+@media screen {
+# |+  body { min-height: 100dvh; }
+# |+  body:not(.page-explore) {
+# |+    background-image: url('sky.svg'), var(--page-wash);
+# |+    background-size: 100% 100%, auto;
+# |+    background-attachment: fixed;
+# |+  }
+# |+  .site-header { z-index: 8; }
+# |+  .site-header .logo { object-fit: contain; }
+# |+  .brand-name { letter-spacing: 0; }
+# |+  .brand-kicker { font-weight: 550; }
+# |+  .theme-switch, .subject-switch { border-color: transparent; background: var(--bg-muted); }
+# |+  .theme-switch button[aria-pressed="true"] { box-shadow: 0 2px 6px #3d488814; border-color: transparent; }
+# |+  .nav-link.active { background: var(--brand-soft); }
+# |+  .nav-link.subject-link.on, button.primary, .btn-primary { box-shadow: inset 0 1px 0 #ffffff3b, 0 4px 10px #5445b223; }
+# |+  .nav-link.resource-search-btn { border-color: var(--line); }
+# |+  button, .btn, .nav-link, input, select, summary {
+# |+    transition: color .18s, background-color .18s, border-color .18s, box-shadow .18s, translate .2s;
+# |+  }
+# |+  .page-links .nav-link { border-radius: 13px; }
+# |+  input:focus, select:focus { border-color: var(--brand); }
+# |+  dialog[open] { border-color: var(--line); border-radius: 24px; box-shadow: 0 20px 84px #17164144; }
+# |+  dialog[open]::backdrop { background-color: var(--overlay); }
+# |+  .continue-learning-dialog h2 { color: var(--brand-strong); }
+# |+  a.site-about { background: var(--bg-elev); border-radius: 12px; }
+# |+  .page-home .textbook-intro h1 { letter-spacing: .015em; }
+# |+  .page-home .textbook-intro .eyebrow { font-size: .82rem; letter-spacing: .08em; color: var(--brand); }
+# |+  .textbook-intro .eyebrow::before {
+# |+    content: ''; display: inline-block; width: .68em; height: .68em;
+# |+    margin: 0 .7em .1em .12em; rotate: 45deg; border-radius: 2px; background: var(--brand-gradient);
+# |+  }
+# |+  .page-home #book-multiselect-toggle { background: var(--bg-elev); padding-inline: 14px; color: var(--brand-strong); font-size: .85rem; gap: 8px; }
+# |+  #book-multiselect-toggle::before { content: ''; width: 13px; height: 13px; border: 1.6px solid currentColor; border-radius: 4px; box-shadow: 2.5px -2.5px 0 -1px var(--bg-elev), 3px -3px currentColor; }
+# |+  .page-home .feedback-qr-link img { border-radius: 14px; box-shadow: var(--shadow); }
+# |+  .page-home .textbook-card {
+# |+    --art: url('physics-objects.svg');
+# |+    --sheet: 300% 300%;
+# |+    --ink: var(--brand-strong);
+# |+    --sky: #d7d0ff; --mist: #f8f6ff; --tint: #ab9af4;
+# |+    --trail: #ffffffbc;
+# |+    --shine: #ffffff94;
+# |+    --book-shadow: 0 4px 0 color-mix(in srgb, var(--tint) 62%, var(--bg-elev)), 0 11px 19px -6px color-mix(in srgb, var(--tint) 46%, transparent);
+# |+    isolation: isolate;
+# |+    overflow: hidden;
+# |+    border: 1px solid;
+# |+    border-radius: clamp(14px, 1.6vw, 26px);
+# |+    color: var(--ink);
+# |+    transition: translate .34s cubic-bezier(.2,.7,.2,1), box-shadow .28s, border-color .2s;
+# |+  }
+# |+  .page-home .textbook-card.is-senior {
+# |+    --ink: #744a28;
+# |+    --sky: #ffe199; --mist: #fffbeb; --tint: #e9b760;
+# |+  }
+# |+  .page-home .textbook-card.is-primary {
+# |+    --ink: #265884;
+# |+    --art: url('science-objects.svg'); --sheet: 400% 300%;
+# |+    --sky: #bddfff; --mist: #f0fbff; --tint: #8cbfef;
+# |+  }
+# |+  :root[data-theme="dark"] .page-home .textbook-card {
+# |+    --sky: #514589; --mist: #35305a; --tint: #8878cb;
+# |+    --trail: #c1bcff4d; --shine: #f6f6ff10;
+# |+    --book-shadow: 0 4px 0 #151731, 0 10px 26px #090b203d;
+# |+  }
+# |+  :root[data-theme="dark"] .page-home .textbook-card.is-senior {
+# |+    --ink: #ffe4aa; --sky: #665039; --mist: #3c3033; --tint: #c69855;
+# |+  }
+# |+  :root[data-theme="dark"] .page-home .textbook-card.is-primary {
+# |+    --ink: #caeaff; --sky: #345989; --mist: #213553; --tint: #739cce;
+# |+  }
+# |+  .page-home .textbook-grid .textbook-card {
+# |+    background-color: var(--mist);
+# |+    background-image:
+# |+      radial-gradient(ellipse 112% 102% at 81% -16%, transparent 95%, var(--trail) 95.4%, transparent 96%),
+# |+      radial-gradient(ellipse 116% 108% at 82% -16%, transparent 96%, var(--trail) 96.4%, transparent 97%),
+# |+      radial-gradient(ellipse at 52% 52%, var(--shine) 10%, transparent 70%),
+# |+      linear-gradient(134deg, var(--mist) 6%, var(--sky) 100%);
+# |+    border-color: color-mix(in srgb, var(--tint) 62%, var(--mist));
+# |+    box-shadow: var(--book-shadow), inset 0 2px 1px var(--shine);
+# |+  }
+# |+  .page-home .textbook-grid .textbook-card.is-selected {
+# |+    border-color: var(--brand); box-shadow: var(--book-shadow), inset 0 0 0 2px var(--brand);
+# |+  }
+# |+  .page-home .textbook-card strong { color: var(--text); font-weight: 500; }
+# |+  .page-home.subject-physics .textbook-card .textbook-stage, .page-home .textbook-card .textbook-stage,
+# |+  .page-home .textbook-card .textbook-count { color: var(--ink); }
+# |+  .page-home .textbook-card .textbook-count { font-family: var(--font); font-weight: 500; font-size: clamp(.73rem, 1.65vh, .94rem); }
+# |+  .page-home .textbook-card::before {
+# |+    content: ''; position: absolute; width: 24%; aspect-ratio: 1;
+# |+    bottom: 6%; left: 1.5%; pointer-events: none; z-index: -1;
+# |+    background: var(--art) var(--cell, 0 0) / var(--sheet) no-repeat;
+# |+    transition: transform .55s cubic-bezier(.2,.9,.25,1.3);
+# |+  }
+# |+  .textbook-card:nth-child(2) { --cell: 50% 0; }
+# |+  .textbook-card:nth-child(3) { --cell: 100% 0; }
+# |+  .textbook-card:nth-child(4) { --cell: 0 50%; }
+# |+  .textbook-card:nth-child(5) { --cell: 50% 50%; }
+# |+  .textbook-card:nth-child(6) { --cell: 100% 50%; }
+# |+  .textbook-card:nth-child(7) { --cell: 0 100%; }
+# |+  .textbook-card:nth-child(8) { --cell: 50% 100%; }
+# |+  .textbook-card:nth-child(9) { --cell: 100% 100%; }
+# |+  .textbook-card.is-primary:nth-child(4n+1)::before { background-position-x: 0; }
+# |+  .textbook-card.is-primary:nth-child(4n+2)::before { background-position-x: 33.33333%; }
+# |+  .textbook-card.is-primary:nth-child(4n+3)::before { background-position-x: 66.66667%; }
+# |+  .textbook-card.is-primary:nth-child(4n)::before { background-position-x: 100%; }
+# |+  .textbook-card.is-primary:nth-child(-n+4)::before { background-position-y: 0; }
+# |+  .textbook-card.is-primary:nth-child(n+5)::before { background-position-y: 50%; }
+# |+  .textbook-card.is-primary:nth-child(n+9)::before { background-position-y: 100%; }
+# |+  .page-home .textbook-card::after {
+# |+    content: ''; pointer-events: none; position: absolute; inset: 0; z-index: -2;
+# |+    background:
+# |+      radial-gradient(circle at 91% 72%, var(--trail) 2.4px, transparent 3px),
+# |+      radial-gradient(circle at 79% 86%, var(--trail) 1.6px, transparent 2px),
+# |+      radial-gradient(circle at 12% 21%, var(--trail) 2.6px, transparent 3px),
+# |+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 42' fill='white'%3E%3Cpath d='M17 9Q18 22 28 22Q18 23 17 35Q16 23 6 22Q16 21 17 9M35 4Q36 11 42 11Q36 12 35 19Q34 12 28 11Q34 10 35 4'/%3E%3C/svg%3E") 93% 17% / 13% auto no-repeat;
+# |+    opacity: .9;
+# |+  }
+# |+  .page-home .textbook-selection-mark { width: 21px; height: 21px; right: 10px; top: 10px; }
+# |+  .page-home .is-selected .textbook-selection-mark::before { font-size: 14px; }
+# |+}
+# |+@media screen and (min-width: 901px) {
+# |+  .page-home .textbook-card strong { font-size: clamp(1.25rem, min(2.16vw, 3.65vh), 2rem); }
+# |+  .page-home .textbook-card .textbook-stage { font-family: var(--font); font-size: clamp(.83rem, 1.85vh, 1.05rem); font-weight: 650; }
+# |+  .page-home .textbook-grid { gap: clamp(16px, 2.9vh, 28px) clamp(18px, 2vw, 30px); }
+# |+  .page-home .textbook-card[data-volume="九全"]::before { width: 21%; left: 1%; }
+# |+  .page-home .textbook-card > strong { text-shadow: 0 1px 4px var(--mist); }
+# |+  .page-home .home-feedback { width: min(154px,100%); padding: 14px; }
+# |+}
+# |+@media screen and (max-width: 900px) {
+# |+  body:not(.page-explore) { background-attachment: scroll; background-size: max(100vw, 105dvh) 100dvh, auto; background-repeat: no-repeat; background-position: center top; }
+# |+  .page-home .textbook-card::before { display: none; }
+# |+  .page-home .textbook-card::after { background-size: auto,auto,auto,19%; }
+# |+  .page-home .textbook-card .textbook-count { font-size: .73rem; }
+# |+  .page-home .textbook-card strong { font-weight: 750; }
+# |+  .page-home .textbook-selection-mark { right: 5px; top: 5px; width: 16px; height: 16px; }
+# |+  .page-home .textbook-intro .eyebrow { font-size: .72rem; }
+# |+  .page-home .textbook-grid { gap: 10px 8px; }
+# |+  .page-home #book-multiselect-toggle { padding: 5px 9px; font-size: .75rem; }
+# |+}
+# |+@media screen and (min-height: 650px) and (max-width: 900px) {
+# |+  .page-home .textbook-card::before {
+# |+    display: block; position: relative; inset: auto;
+# |+    width: clamp(26px, calc(21vh - 128px), 72px);
+# |+  }
+# |+  .page-home .textbook-card.is-primary::before { width: clamp(20px, calc(17vh - 109px), 56px); }
+# |+}
+# |+@media screen and (max-width: 600px) and (max-height: 720px) {
+# |+  .page-home .textbook-grid { gap: 6px; }
+# |+  .page-home.subject-science .textbook-card::before { display: none; }
+# |+}
+# |+@media screen and (max-width: 1060px) and (min-width: 901px) {
+# |+  .page-home .textbook-card strong { font-size: clamp(1.05rem, 1.85vw, 1.22rem); }
+# |+  .page-home .textbook-card::before { width: 22%; left: 1%; bottom: 4%; }
+# |+}
+# |+@media screen and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+# |+  .nav-link:hover, .btn:hover, button:not(:disabled):not(.textbook-card):hover { translate: 0 -1px; }
+# |+  .page-home .textbook-grid .textbook-card:hover {
+# |+    translate: 0 -4px; border-color: var(--tint);
+# |+    box-shadow: var(--book-shadow), 0 10px 32px -8px var(--tint), inset 0 1px 1px var(--shine);
+# |+  }
+# |+  #textbook-grid:not([data-motion-paused="true"]) .textbook-card:hover::before { transform: translateY(-5%) rotate(-8deg) scale(1.08); }
+# |+  #textbook-grid:not([data-motion-paused="true"]) .textbook-card:hover::after { animation: card-glint .85s ease-out; }
+# |+  @keyframes card-glint { from { opacity: .35; } 45% { opacity: 1; scale: 1.06; } }
+# |+}
+# |+@media (prefers-reduced-motion: no-preference) {
+# |+  @view-transition { navigation: auto; }
+# |+  :root:not(.theme-reveal) .site-header { view-transition-name: site-header; }
+# |+  ::view-transition-group(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.22,.75,.22,1); }
+# |+  ::view-transition-old(root) { animation: .18s ease both page-leave; }
+# |+  ::view-transition-new(root) { animation: .34s cubic-bezier(.2,.8,.2,1) both page-enter; }
+# |+  .theme-reveal::view-transition-old(root), .theme-reveal::view-transition-new(root) {
+# |+    animation: none; mix-blend-mode: normal;
+# |+  }
+# |+  .theme-reveal::view-transition-new(root) { animation: reveal-sky .48s cubic-bezier(.3,.1,.22,1) both; }
+# |+  @keyframes reveal-sky {
+# |+    from { clip-path: circle(0 at var(--reveal-x) var(--reveal-y)); }
+# |+    to { clip-path: circle(145vmax at var(--reveal-x) var(--reveal-y)); }
+# |+  }
+# |+  @keyframes page-enter { from { opacity: 0; transform: translateY(10px) scale(.995); } }
+# |+  @keyframes page-leave { to { opacity: 0; transform: translateY(-5px); } }
+# |+  @keyframes surface-enter { from { opacity: 0; translate: 0 8px; } }
+# |+  @keyframes dialog-enter { from { opacity: 0; transform: scale(.96) translateY(10px); } }
+# |+  main, .textbook-grid, :is(.center-disclosure, .avatar-collect-details, .testing-settings, .question-tools, .question-explanation, .standards-disclosure, .book-picker)[open] > :not(summary) { animation: surface-enter .32s cubic-bezier(.22,.8,.31,1); }
+# |+  dialog[open] { animation: dialog-enter .3s cubic-bezier(.18,.82,.28,1.13); }
+# |+  dialog[open]::backdrop { animation: dialog-enter .2s ease-out; }
+# |+  button:active:not(:disabled), .btn:active { translate: 0 1px; }
+# |+}
+# |+@media screen and (max-width: 600px) and (max-height: 712px) {
+# |+  .page-home .textbook-card::before { display: none; }
+# |+}
+# |+@media screen and (max-width: 600px) and (max-height: 605px) {
+# |+  .page-home.subject-science .textbook-grid { grid-auto-rows: minmax(61px, 1fr); }
+# |+  .page-home.subject-science .textbook-card { min-height: 61px; }
+# |+}
+# |diff --git a/assets/sky.svg b/assets/sky.svg
+# |new file mode 100644
+# |index 0000000000000000000000000000000000000000..2694b70644e5e2208c8b85eb5e7db291f359cffe
+# |--- /dev/null
+# |+++ b/assets/sky.svg
+# |@@ -0,0 +1,38 @@
+# |+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+# |+  <defs>
+# |+    <linearGradient id="veil" x2="0" y2="1">
+# |+      <stop stop-color="#9ba9fa" stop-opacity=".34"/><stop offset="1" stop-color="#bc9def" stop-opacity=".04"/>
+# |+    </linearGradient>
+# |+    <linearGradient id="streak"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+# |+    <path id="star" d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11"/>
+# |+    <g id="cluster">
+# |+      <path d="m-10 38 61 50 65-30 35 68 80-11m-115-57 32-49" stroke="#9899e6" stroke-width="1.2" fill="none"/>
+# |+      <g fill="#fbfcff" stroke="#9f9fea" stroke-width="2">
+# |+        <circle cx="51" cy="88" r="5"/><circle cx="116" cy="58" r="3"/>
+# |+        <circle cx="151" cy="126" r="4"/><circle cx="231" cy="115" r="5"/><circle cx="148" cy="9" r="3"/>
+# |+      </g>
+# |+    </g>
+# |+    <pattern id="dust" width="365" height="303" patternUnits="userSpaceOnUse">
+# |+      <g fill="#fff">
+# |+        <circle r="2.4" cx="57" cy="132"/><circle r="1.6" cx="110" cy="199"/><circle r="3.2" cx="125" cy="155"/>
+# |+        <circle r="1.6" cx="17" cy="30"/><circle r="1.4" cx="312" cy="173"/><circle r="1.5" cx="81" cy="120"/>
+# |+        <circle r="1.4" cx="189" cy="21"/><circle r="2" cx="234" cy="79"/><circle r="2.5" cx="259" cy="267"/>
+# |+        <use href="#star" transform="translate(294 145) scale(.57)"/><use href="#star" transform="translate(39 210) scale(.8)"/>
+# |+      </g>
+# |+      <g fill="#9890dc"><circle r="2" cx="250" cy="100"/><circle r="1.5" cx="20" cy="167"/><circle r="1.6" cx="83" cy="236"/></g>
+# |+    </pattern>
+# |+  </defs>
+# |+  <path d="M0 488Q300 632 870 714T1440 354V900H0Z" fill="url(#veil)"/>
+# |+  <path d="M0 560Q490 996 1440 535V900H0Z" fill="url(#veil)"/>
+# |+  <g fill="none" stroke="#fff" opacity=".68">
+# |+    <path d="M-70 363Q770 1110 1510 419M-30 474Q740 1110 1470 514M-20 612Q770 976 1460 460"/>
+# |+    <ellipse cx="695" cy="512" rx="804" ry="366" transform="rotate(-18 695 512)" stroke-dasharray="4 8"/>
+# |+  </g>
+# |+  <path fill="url(#dust)" d="M0 0h1440v900H0z"/>
+# |+  <use href="#cluster" x="-9" y="238"/>
+# |+  <use href="#cluster" transform="translate(1440 91) scale(-1 1)"/>
+# |+  <use href="#cluster" transform="translate(1375 800) rotate(196)"/>
+# |+  <g fill="#ffe19c"><use href="#star" x="107" y="193"/><use href="#star" x="1224" y="141"/><use href="#star" x="1366" y="406"/></g>
+# |+  <g fill="#a59ce7"><use href="#star" x="1345" y="560"/><use href="#star" x="50" y="447"/></g>
+# |+  <path d="m1230 300 173-85-164 84zm-837-224L533 9 404 76Z" fill="url(#streak)"/>
+# |+</svg>
+# |diff --git a/assets/theme.js b/assets/theme.js
+# |index bcfaa2276a842b301507b832535cafd72a7f2392..b40030645b64b2b87ec6c5335eb6ed2d99a0025f 100644
+# |--- a/assets/theme.js
+# |+++ b/assets/theme.js
+# |@@ -68,13 +68,35 @@
+# |       apply(theme, true);
+# |       return true;
+# |     }
+# |+    // 只在手动切换时从按钮位置展开。首次加载、跨窗口同步与减少动态模式立即更新。
+# |+    var reveal = null;
+# |+    function choose(button, choice) {
+# |+      if (choice === current && !reveal) { set(choice); return; }
+# |+      if (reveal) { reveal.skipTransition(); reveal = null; }
+# |+      if (!doc.startViewTransition || !win.matchMedia || !win.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+# |+        set(choice); return;
+# |+      }
+# |+      var bounds = button.getBoundingClientRect();
+# |+      html.style.setProperty('--reveal-x', bounds.left + bounds.width / 2 + 'px');
+# |+      html.style.setProperty('--reveal-y', bounds.top + bounds.height / 2 + 'px');
+# |+      html.classList.add('theme-reveal');
+# |+      var transition = doc.startViewTransition(function () { if (transition === reveal) set(choice); });
+# |+      reveal = transition;
+# |+      transition.finished.finally(function () {
+# |+        if (transition !== reveal) return;
+# |+        html.classList.remove('theme-reveal');
+# |+        html.style.removeProperty('--reveal-x');
+# |+        html.style.removeProperty('--reveal-y');
+# |+        reveal = null;
+# |+      });
+# |+    }
+# |     function bind() {
+# |       if (destroyed) return;
+# |       Array.prototype.forEach.call(controls(), function (button) {
+# |         var choice = button.getAttribute('data-theme-choice');
+# |         if (!valid(choice) || bound.indexOf(button) >= 0) return;
+# |         bound.push(button);
+# |-        on(button, 'click', function () { set(choice); });
+# |+        on(button, 'click', function () { choose(button, choice); });
+# |       });
+# |       sync();
+# |     }
+# |diff --git a/children/avatar-center.css b/children/avatar-center.css
+# |index 8cd22c82c703d14e81cb54996fca2671fad6fbf3..fb9f98df38f81f454c9a9ae92eed375c8452a02d 100644
+# |--- a/children/avatar-center.css
+# |+++ b/children/avatar-center.css
+# |@@ -166,3 +166,25 @@
+# | }
+# | @media (prefers-reduced-motion: reduce) { .avatar-reveal[open] { animation: none; } }
+# | @media print { .avatar-center { display: none; } }
+# |+
+# |+@media screen {
+# |+  .avatar-center {
+# |+    background: radial-gradient(ellipse at 4% 0%, var(--brand-soft), transparent 55%),
+# |+      radial-gradient(ellipse at 100% 15%, var(--blue-soft), transparent 60%), var(--bg-elev);
+# |+  }
+# |+  .avatar-overview .avatar-wallet {
+# |+    background: radial-gradient(ellipse at top right, var(--bg-elev), transparent 90%), var(--yellow-soft);
+# |+    border-color: color-mix(in srgb,var(--node-senior) 50%,var(--bg-elev));
+# |+  }
+# |+  .avatar-overview .avatar-wallet strong { color: var(--yellow); }
+# |+  .avatar-owned-list .avatar-owned-item.is-equipped { background: linear-gradient(150deg,var(--bg-elev),var(--brand-soft)); }
+# |+  .avatar-owned-list .avatar-owned-item.is-equipped .avatar-owned-state { color: var(--brand-strong); }
+# |+  .avatar-share-button { background: var(--brand-gradient); color: var(--on-brand); border-color: transparent; }
+# |+  .avatar-share-button:hover { background: var(--brand); }
+# |+  .avatar-portrait { box-shadow: 0 6px 16px #4c428527, 0 0 0 4px color-mix(in srgb, var(--bg-elev) 55%, transparent); }
+# |+}
+# |+@media screen and (prefers-reduced-motion: no-preference) {
+# |+  .avatar-portrait { transition: transform .38s cubic-bezier(.2,.75,.28,1.4); }
+# |+  .avatar-portrait:hover { transform: rotate(0) scale(1.035); }
+# |+  .avatar-collection-panel .avatar-board-wrap { animation: surface-enter .3s ease-out; }
+# |+}
+# |diff --git a/children/children.css b/children/children.css
+# |index ac5d6501b99c90c5c8b70a7f1389f8e0c2ec741f..74c42ce6398a97f93636bf5f4bf0c2484a3ddee1 100644
+# |--- a/children/children.css
+# |+++ b/children/children.css
+# |@@ -241,3 +241,18 @@ main.kids { width: min(760px, 100%); margin: 0 auto; padding: 20px 16px 56px; }
+# |   .achievement-owner-label { margin-left: auto; }
+# |   .achievement-medal { padding: 6px 8px; }
+# | }
+# |+
+# |+@media screen {
+# |+  main.kids.center-page > .lede { max-width: 100%; text-wrap: pretty; color: var(--muted); font-size: .91rem; }
+# |+  .center-page .center-wrongbook { background: linear-gradient(120deg, var(--yellow-soft), var(--bg-elev) 86%); }
+# |+  .center-wrongbook p { font-size: .91rem; }
+# |+  .center-page .center-achievements { background: linear-gradient(155deg, var(--brand-soft), transparent 32%), var(--bg-elev); }
+# |+  .center-achievements .center-section-head h2::before {
+# |+    content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: 8px;
+# |+    background: url('../assets/medal.svg') center / cover no-repeat;
+# |+    vertical-align: -.3em;
+# |+  }
+# |+  .center-page .center-tools :is(.center-disclosure,#weak-points) { transition: border-color .24s, box-shadow .24s; }
+# |+  .center-page .center-tools :is(.center-disclosure,#weak-points):hover { border-color: var(--field-line); }
+# |+  .center-page .kid-empty { background: var(--bg-elev); border: 1px dashed var(--field-line); }
+# |+}
+# |diff --git a/children/history.html b/children/history.html
+# |index e7484e9fb6482226b2d2de0398d9f26d77bb1096..fdbab4a01482a4e9b064458fcce694147d557cf4 100644
+# |--- a/children/history.html
+# |+++ b/children/history.html
+# |@@ -5,7 +5,7 @@
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>我的薄弱知识点 · 全网路物理学习图谱</title>
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# |@@ -21,7 +21,7 @@
+# | <header class="site-header">
+# |   <div class="brand-area">
+# |   <a class="brand" href="../?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# |diff --git a/children/index.html b/children/index.html
+# |index 796b98a906b2b604c6d9c522c477ba4ccbccea5e..666390961ca7d5829b9583ec3ab6c927dbaff26f 100644
+# |--- a/children/index.html
+# |+++ b/children/index.html
+# |@@ -5,7 +5,7 @@
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>本地个人中心 · 全网路物理学习图谱</title>
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# |@@ -22,7 +22,7 @@
+# | <header class="site-header">
+# |   <div class="brand-area">
+# |   <a class="brand" href="../?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# |diff --git a/diagnose/app.js b/diagnose/app.js
+# |index 1b431dddda75b5da7d0ba91f2cccdaba54b8d7c0..23b34a25a26490a6ca23b27f44e49f0e1f9c6aed 100644
+# |--- a/diagnose/app.js
+# |+++ b/diagnose/app.js
+# |@@ -269,7 +269,7 @@
+# |     return v.filter(function (id) { return !window.StemCompat.isRetiredQid(id); });
+# |   }
+# |   function markSeen(qid) {
+# |-    if (!qid || demo) return;
+# |+    if (!qid || demo || D.practice) return;
+# |     /* 这两个题号曾是古诗。已看过不能当成看过现在的语气题。 */
+# |     if (window.StemCompat && window.StemCompat.isRetiredQid(qid)) return;
+# |     const v = seenList();
+# |@@ -374,6 +374,8 @@
+# |     js[2].items.forEach(function (x) { stdById[x.id] = x; });
+# |     const graph = E.buildGraph(topics, deps, questions);
+# |     D = { topics: topics, deps: deps, stdById: stdById, graph: graph, tree: buildTree(topics), aliases: (js[3] && js[3].aliases) || {}, level: sessionLevel };
+# |+    // 题库离线时仍能使用原有的单道样题，但不能冲掉正式检测存档或结算奖励。
+# |+    D.practice = !graph.hasBank;
+# |   }
+# |@SPACE@
+# |   function buildTree(topics) {
+# |@@ -400,7 +402,7 @@
+# |   function childrenHref(path) { return '../children/' + (path || ''); }
+# |   function fromQuery() { return '?from=diagnose' + (subject !== 'math' ? '&subject=' + subject : ''); }
+# |   function childBar(mode) {
+# |-    if (demo || mode !== 'result') return null;
+# |+    if (demo || mode !== 'result' || sessionMeta.practice) return null;
+# |     const ownerId = sessionMeta && sessionMeta.progressChildId;
+# |     const owner = ownerId ? CC.get(ownerId) : null;
+# |     const label = ownerId === undefined ? '旧记录（未绑定账号）' : owner ? childLabel(owner) : ownerId ? '原账号档案' : '本机访客';
+# |@@ -442,7 +444,7 @@
+# |       text: '错题本（' + window.CnmWrong.count(ownerId || 'guest') + '）' });
+# |   }
+# |   function noteBlind(sum) {
+# |-    if (demo || !sum || !sum.asked || !window.CnmBlind || (sessionMeta && sessionMeta.level === 'pro')) return;
+# |+    if (demo || D.practice || !sum || !sum.asked || !window.CnmBlind || (sessionMeta && sessionMeta.level === 'pro')) return;
+# |     window.CnmBlind.noteResult({
+# |       subject: subject, key: recordKey(), label: sessionMeta.label, demo: demo,
+# |       weak: sum.weak, shaky: sum.shaky, mastered: sum.mastered,
+# |@@ -458,7 +460,7 @@
+# |     return './?' + q;
+# |   }
+# |   function blindResultCard(sum) {
+# |-    if (sessionMeta && sessionMeta.level === 'pro') return null;
+# |+    if (D.practice || sessionMeta && sessionMeta.level === 'pro') return null;
+# |     if (!(sum.weak || []).length && !(sum.shaky || []).length) return null;
+# |     const hist = '../children/?subject=' + subject + '#weak-points';
+# |     return h('div', { class: 'card no-print', id: 'blind-result' },
+# |@@ -476,9 +478,14 @@
+# |     });
+# |   }
+# |   function save() {
+# |-    if (demo || !session) return;
+# |+    if (demo || D.practice || !session) return;
+# |     const lastAnswer = session.answers[session.answers.length - 1];
+# |     if (lastAnswer) rememberStudyLocation(lastAnswer.id);
+# |+    saveDraft();
+# |+    syncProgress();
+# |+  }
+# |+  function saveDraft() {
+# |+    if (demo || D.practice || !session) return;
+# |     lsSet(sessionKey(), {
+# |       v: 2, mode: session.mode, targets: session.targets, limit: session.limit, confirm: session.confirm,
+# |       order: session.orderKind || undefined, volume: session.volume || undefined,
+# |@@ -486,10 +493,10 @@
+# |       progressChildId: sessionMeta.progressChildId,
+# |       returnTo: safeReturnTo(sessionMeta.returnTo) || undefined,
+# |       label: sessionMeta.label, answers: session.answers,
+# |+      practiceOnly: session.practiceOnly.length ? session.practiceOnly : undefined,
+# |       excluded: sessionMeta.excluded || [],
+# |       seed: session.seed, avoid: session.avoid, savedAt: new Date().toISOString()
+# |     });
+# |-    syncProgress();
+# |   }
+# |@SPACE@
+# |   function startSession(targets, label, limit, mode, volume) {
+# |@@ -507,9 +514,11 @@
+# |     const screen = mode === 'screen' || mode === 'textbook';
+# |     const st = getSettings();
+# |     session = E.createSession(D.graph, targets, {
+# |+      verifyAnswers: true,
+# |       mode: mode, volume: volume, limit: limit || (screen ? st.screenLimit : st.limit), confirm: st.confirm, seed: newSeed(), avoid: seenList()
+# |     });
+# |     sessionMeta = { label: label, excluded: [], progressChildId: cur ? cur.id : null, returnTo: returnToParam || '', level: sessionLevel === 'pro' ? 'pro' : undefined };
+# |+    if (D.practice) { sessionMeta.practice = true; delete sessionMeta.progressChildId; }
+# |     sessionMeta.returnTo = returnPath();
+# |     resetUi();
+# |     save();
+# |@@ -518,6 +527,7 @@
+# |@SPACE@
+# |   function restoreSession(saved) {
+# |     try {
+# |+      if (D.practice) return false;
+# |       if ((saved.level === 'pro') !== (D.level === 'pro')) return false;
+# |       if (saved.level !== undefined && saved.level !== 'normal' && saved.level !== 'pro') return false;
+# |       if (saved.level === 'pro') {
+# |@@ -533,8 +543,10 @@
+# |         ? window.StemCompat.restoreParts(saved)
+# |         : { answers: saved.answers, excluded: [], avoid: saved.avoid || [] };
+# |       session = E.replay(D.graph, saved.targets, parts.answers, {
+# |+        verifyAnswers: true, practiceOnly: saved.practiceOnly,
+# |         mode: saved.mode, order: saved.order, volume: saved.volume, limit: saved.limit,
+# |-        confirm: E.clampConfirm(confirmParam == null ? saved.confirm : confirmParam),
+# |+        // 刷新或续答不能把一轮已开始的四题检测改成两题通过。
+# |+        confirm: E.clampConfirm(saved.confirm == null ? confirmParam : saved.confirm),
+# |         seed: saved.seed, avoid: parts.avoid
+# |       });
+# |       sessionMeta = {
+# |@@ -589,7 +601,7 @@
+# |     resultPanelState = { analysis: false, log: false, more: false };
+# |     session = null; demo = null;
+# |     returnToParam = null;
+# |-    lsDel(sessionKey());
+# |+    if (!D.practice) lsDel(sessionKey());
+# |     history.replaceState(null, '', location.pathname + (subject !== 'math' ? '?subject=' + subject : ''));
+# |     render();
+# |   }
+# |@@ -628,6 +640,7 @@
+# |@SPACE@
+# |   function rebuild(answers, limit) {
+# |     session = E.replay(D.graph, session.targets, answers, {
+# |+      verifyAnswers: session.verifyAnswers, practiceOnly: session.practiceOnly,
+# |       mode: session.mode, order: session.orderKind, volume: session.volume,
+# |       limit: limit == null ? session.limit : limit, confirm: session.confirm,
+# |       seed: session.seed, avoid: session.avoid
+# |@@ -748,7 +761,7 @@
+# |       h('label', null, '一口气挑战每轮题量上限（' + SCREEN_MIN + '–' + SCREEN_MAX + '）', screenLimitInput),
+# |       h('label', null, '每知识点确认题数', confirmSelect),
+# |       h('span', { class: 'muted small' }, '挑战达到本轮题量上限后，可继续下一轮，从当前知识点接着完成所选范围。'));
+# |-    const confirmHelp = '同一知识点连续答对 ' + st.confirm + ' 题才算掌握；题库不足时以实际题数为准。中途答错会追加确认题，确认答对为不稳，再次答错为薄弱。';
+# |+    const confirmHelp = '每个知识点需 ' + st.confirm + ' 题首次作答全对才能通过，题库不足时按实际题数计算。答错或跳过后仍可练习，重新挑战可再争取通关。';
+# |     const setup = h('details', { class: 'card testing-settings', id: 'testing-settings', open: settingsOpen },
+# |       h('summary', { text: '每次检测题目数量修改' }),
+# |       h('div', { class: 'testing-settings-body' },
+# |@@ -1037,11 +1050,25 @@
+# |     return session.targets.indexOf(id) >= 0 ? '这是你选择的目标知识点，先从它开始测（连续答对 ' + need + ' 题才算掌握）。' : '检查目标的先修知识点。';
+# |   }
+# |@SPACE@
+# |+  // 反馈页已经可以看到解析。即使没有点“下一题”就刷新，也要保留本轮首次作答的资格判定。
+# |+  function rememberMiss(id) {
+# |+    if (!session.verifyAnswers || session.practiceOnly.includes(id)) return;
+# |+    session = E.markPractice(session, id);
+# |+    saveDraft();
+# |+  }
+# |+
+# |   function judgeAndGo(item) {
+# |     const q = item.question;
+# |     const val = ui.answer.trim();
+# |     if (!val) { const el = document.getElementById('ans'); if (el) el.focus(); return; }
+# |     const r = E.judgeQuestion(q, val);
+# |+    if (q.type === 'numeric' && r.verdict === 'manual') {
+# |+      const input = document.getElementById('ans');
+# |+      input.setCustomValidity('请按题意填写数值，例如 0.5 或 1/2。多个数值用逗号隔开。');
+# |+      input.reportValidity();
+# |+      return;
+# |+    }
+# |+    if (r.verdict !== 'correct') rememberMiss(item.topicId);
+# |     ui.verdict = r;
+# |     ui.phase = r.verdict === 'manual' ? 'self' : 'auto';
+# |     renderQuestion(item);
+# |@@ -1093,7 +1120,7 @@
+# |   function questionProgress(item) {
+# |     // limit 是本轮安全上限；按当前路线继续答对，才能估计实际会出的题数。
+# |     // 引擎返回新会话，预览不保存答案、消耗题目或改动真实会话。
+# |-    let projected = session;
+# |+    let projected = Object.assign({}, session, { verifyAnswers: false });
+# |     let steps = 0;
+# |     const result = ui.phase === 'auto' && ui.verdict
+# |       ? ui.verdict.verdict === 'correct' ? 'correct' : 'wrong'
+# |@@ -1185,14 +1212,14 @@
+# |         response.append(h('input', {
+# |           type: 'text', class: 'ans-input', id: 'ans', autocomplete: 'off', placeholder: '在这里输入答案', value: ui.answer,
+# |           'aria-label': '你的答案',
+# |-          oninput: function (e) { ui.answer = e.target.value; },
+# |+          oninput: function (e) { ui.answer = e.target.value; e.target.setCustomValidity(''); },
+# |           onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) judgeAndGo(item); }
+# |         }));
+# |       }
+# |       append(actions, [
+# |         q.type === 'self' ? null : h('button', { class: 'primary', id: 'btn-submit', onclick: function () { judgeAndGo(item); } }, '提交答案'),
+# |-        q.type === 'self' ? h('button', { id: 'btn-peek', class: 'primary', onclick: function () { ui.phase = 'self'; ui.verdict = null; renderQuestion(item); } }, '查看答案并自评') : null,
+# |-        h('button', { id: 'btn-skip', onclick: function () { ui.phase = 'skip'; renderQuestion(item); } }, '不会')]);
+# |+        q.type === 'self' ? h('button', { id: 'btn-peek', class: 'primary', onclick: function () { rememberMiss(id); ui.phase = 'self'; ui.verdict = null; renderQuestion(item); } }, '查看答案并自评') : null,
+# |+        h('button', { id: 'btn-skip', onclick: function () { rememberMiss(id); ui.phase = 'skip'; renderQuestion(item); } }, '不会')]);
+# |     } else if (ui.phase === 'auto') {
+# |       const ok = ui.verdict.verdict === 'correct';
+# |       response.append(
+# |@@ -1215,9 +1242,24 @@
+# |         h('button', { class: 'bad', id: 'btn-wrong', onclick: function () { commit('wrong'); } }, '没有做对'),
+# |         h('button', { id: 'btn-skip2', onclick: function () { commit('skip'); } }, '不会'));
+# |     }
+# |+    if (D.practice || (ui.phase !== 'ask' && session.practiceOnly.includes(id))) {
+# |+      response.append(h('p', { class: 'muted small practice-note' }, D.practice
+# |+        ? '题库暂未加载，样题仅供练习，不影响学习记录。'
+# |+        : '本轮该知识点仅作练习，重新挑战时全部答对即可通过。'));
+# |+    }
+# |     card.append(h('div', { class: 'question-content' }, stem, response), actions);
+# |     const page = h('div', { class: 'testing-page' }, card);
+# |+    // 同一个进度条在答题/反馈间被替换，从上一帧的实际比例补间，避免每题从零开始。
+# |+    const previous = document.querySelector && document.querySelector('.question-card .progress > i');
+# |     show(page, !isNewQuestion);
+# |+    const meter = card.querySelector('.progress > i');
+# |+    if (previous && meter && meter.animate && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+# |+      const from = parseFloat(previous.style.width);
+# |+      if (Number.isFinite(from) && progress.percent && from !== progress.percent) {
+# |+        meter.animate({ transform: ['scaleX(' + from / progress.percent + ')', 'scaleX(1)'] },
+# |+          { duration: 300, easing: 'cubic-bezier(.2,.7,.2,1)' });
+# |+      }
+# |+    }
+# |     // 手机不主动聚焦输入框，避免进题时弹出键盘并挤走题干。
+# |     const inp = document.getElementById('ans');
+# |     const finePointer = window.matchMedia && window.matchMedia('(pointer: fine) and (min-width: 701px)').matches;
+# |@@ -1396,6 +1438,8 @@
+# |   }
+# |@SPACE@
+# |   function compactConclusion(sum) {
+# |+    if (D.practice) return { title: sessionMeta.label, label: '练习结束', tone: 'pending',
+# |+      note: '样题不计通关。请在题库加载后重新挑战。' };
+# |     if (session.mode === 'textbook') {
+# |       const scope = textbookScopeLabel();
+# |       const passed = session.targets.filter(function (id) {
+# |@@ -1419,7 +1463,7 @@
+# |     if (session.targets.length === 1) {
+# |       const id = session.targets[0];
+# |       const status = E.statusOf(session, id);
+# |-      const passed = status === 'mastered';
+# |+      const passed = status === 'mastered' && session.status[id].src === 'direct';
+# |       const failed = status === 'weak' || status === 'shaky';
+# |       const expert = sessionMeta && sessionMeta.level === 'pro';
+# |       return {
+# |@@ -1427,10 +1471,9 @@
+# |         label: passed ? (expert ? '⭐ 专家通过' : '✓ 通过') : failed ? '× 未通过' : '尚未完成',
+# |         tone: passed ? 'passed' : failed ? 'failed' : 'pending',
+# |         note: expert && passed ? '已获得专家标记。首次通过额外获得 1⭐，重复通过不重复计分。'
+# |-          : expert && failed ? '本次专家挑战未通过，普通检测的通关记录仍然保留。'
+# |+          : expert && failed ? '普通检测的通关记录已保留。重新挑战时全部答对即可通过专家模式。'
+# |           : passed ? '这个知识点已通过，可以继续学习其他知识点。'
+# |-          : status === 'shaky' ? '这个知识点还不够稳定，建议再巩固一次。'
+# |-          : failed ? '这个知识点还需要巩固，可以返回图谱继续学习。'
+# |+          : failed ? '可以先看解析，再从图谱重新挑战。每道题首次作答都正确即可通过。'
+# |           : '本轮尚未完成这个知识点的检测，可在「更多操作」中继续。'
+# |       };
+# |     }
+# |@@ -1702,7 +1745,7 @@
+# |     });
+# |     return h('div', { class: 'card', id: 'log' },
+# |       h('h2', { text: '答题记录（可更正）' }),
+# |-      h('p', { class: 'muted small' }, '自动判题可能判错。在这里改某一题的结果会重新计算整份检测（后续是否还需要追问也会随之变化）。'),
+# |+      h('p', { class: 'muted small' }, '更正会重新计算检测结果。通关按每题首次作答判定，改判或重答不能补发星星。'),
+# |       session.answers.length ? h('table', { class: 'log' },
+# |         h('thead', null, h('tr', null, h('th', { text: '#' }), h('th', { text: '知识点 / 题目' }), h('th', { text: '你的答案' }), h('th', { text: '结果' }), h('th', { text: '参考答案' }))),
+# |         h('tbody', null, rows)) : h('p', { class: 'muted', text: '还没有答题。' }));
+# |@@ -2220,7 +2263,7 @@
+# |       const same = saved && JSON.stringify(saved.targets) === JSON.stringify(Array.from(new Set(resolved.ids))) &&
+# |         (saved.mode || 'target') === (resolved.mode || 'target') && (seedParam == null || saved.seed === seedParam) &&
+# |         (saved.level === 'pro' ? 'pro' : 'normal') === sessionLevel &&
+# |-        (sessionLevel !== 'pro' || saved.progressChildId === (cur ? cur.id : null));
+# |+        saved.progressChildId === (cur ? cur.id : null);
+# |       if (same && restoreSession(saved) && (!retryCompleted || E.nextItem(D.graph, session))) { render(); return; }
+# |       startSession(resolved.ids, resolved.label, limit, resolved.mode, resolved.volume);
+# |       return;
+# |diff --git a/diagnose/engine.js b/diagnose/engine.js
+# |index 3dd97d555eb037e1329c7dbb7863a910138af5fc..593a643016a71deef691ad2fc7ba3d6a0dcefc9a 100644
+# |--- a/diagnose/engine.js
+# |+++ b/diagnose/engine.js
+# |@@ -209,6 +209,11 @@
+# |       .sort(function (a, b) { return textbook ? pos[a] - pos[b] : pos[b] - pos[a]; });
+# |     return {
+# |       targets: ts, limit: limit, confirm: confirm, order: sub.nodes, status: {}, stack: stack, answers: [], attempts: {},
+# |+      // 模拟与进度预演只传判定。实际检测还要核对原始答案，练习标记仅在本次会话内保留。
+# |+      verifyAnswers: opts.verifyAnswers === true,
+# |+      practiceOnly: Array.isArray(opts.practiceOnly) ? Array.from(new Set(opts.practiceOnly.filter(function (id) {
+# |+        return typeof id === 'string' && graph.byId[id];
+# |+      }))) : [],
+# |       mode: textbook ? 'textbook' : screen ? 'screen' : 'target', scope: bounded ? ts.slice() : null,
+# |       orderKind: textbook ? 'book' : null, volume: opts.volume || null,
+# |       seed: opts.seed == null ? 'default' : String(opts.seed),
+# |@@ -222,6 +227,7 @@
+# |     return {
+# |       targets: s.targets.slice(), limit: s.limit, confirm: s.confirm, order: s.order, stack: s.stack.slice(),
+# |       status: Object.assign({}, s.status), answers: s.answers.slice(), attempts: attempts,
+# |+      verifyAnswers: s.verifyAnswers, practiceOnly: s.practiceOnly,
+# |       seed: s.seed, avoid: s.avoid, mode: s.mode, scope: s.scope ? s.scope.slice() : null,
+# |       orderKind: s.orderKind || null, volume: s.volume || null
+# |     };
+# |@@ -303,6 +309,12 @@
+# |     return cand[idx];
+# |   }
+# |@SPACE@
+# |+  // 错后看解析、重答、撤销或人工改判仍可用于练习，不能抹去该点本轮的首次失误。
+# |+  function markPractice(session, id) {
+# |+    if (session.practiceOnly.indexOf(id) >= 0) return session;
+# |+    return Object.assign({}, session, { practiceOnly: session.practiceOnly.concat(id) });
+# |+  }
+# |+
+# |   /**
+# |    * 记录一次作答（针对 nextItem 给出的那道题）。
+# |    *  - 连续答对满 needConfirm 题：该点及其尚未判定的祖先记为掌握（祖先为 inferred；筛查模式只沿 hard 先修推断，soft 不推断）；
+# |@@ -310,12 +322,12 @@
+# |    *  - 中途 wrong/skip：还没有结论，再出一道确认题（没有可出的就直接判薄弱）；
+# |    *  - 确认题 correct：不稳（shaky），不向先修回溯；
+# |    *  - 确认题 wrong/skip：薄弱，并把其先修（hard 先、soft 后）压到出题栈顶。
+# |-   * 直接作答（direct）的判定不会被推断（inferred）覆盖。extra.text 是用户输入的答案（只用于记录）。
+# |+   * 直接作答（direct）的判定不会被推断（inferred）覆盖。extra.text 是用户输入的答案。
+# |    */
+# |   function applyAnswer(graph, session, id, result, extra) {
+# |     if (!RESULTS[result]) throw new Error('作答结果必须是 correct / wrong / skip');
+# |     if (!graph.byId[id]) throw new Error('未知知识点：' + id);
+# |-    const s = cloneSession(session);
+# |+    let s = cloneSession(session);
+# |     if (s.status[id]) { delete s.status[id]; s.attempts[id] = []; } // 对已有结论的点重新作答 = 重新开始
+# |     const prev = s.attempts[id] || [];
+# |     let q;
+# |@@ -328,6 +340,11 @@
+# |     const rec = { id: id, qid: q ? q.id : null, result: result };
+# |     if (extra && extra.text != null && extra.text !== '') rec.text = String(extra.text);
+# |     if (extra && extra.prompt) rec.prompt = String(extra.prompt);
+# |+    if (s.verifyAnswers && (result !== 'correct' || !q || q.type === 'legacy' ||
+# |+        !rec.text || judgeQuestion(q, rec.text).verdict !== 'correct' ||
+# |+        s.answers.some(function (a) { return a.qid === rec.qid; }))) {
+# |+      s = markPractice(s, id);
+# |+    }
+# |     s.answers.push(rec);
+# |     s.attempts[id] = prev.concat([{ qid: rec.qid, result: result }]);
+# |     const attempts = s.attempts[id];
+# |@@ -336,6 +353,10 @@
+# |     const need = needConfirm(graph, s, id);
+# |     if (result === 'correct') {
+# |       if (fails === 0 && corrects >= need) {
+# |+        if (s.practiceOnly.indexOf(id) >= 0) {
+# |+          s.status[id] = { s: 'shaky', src: 'direct' };
+# |+          return s;
+# |+        }
+# |         s.status[id] = { s: 'mastered', src: 'direct' };
+# |         if (s.mode !== 'textbook') {
+# |           (s.mode === 'screen' ? hardAncestorSet(graph, id) : ancestorSet(graph, id)).forEach(function (a) {
+# |@@ -390,6 +411,7 @@
+# |       if (a.text != null && a.text !== '') extra.text = a.text;
+# |       if (a.prompt) extra.prompt = a.prompt;
+# |       if (a.qid) { extra.pin = true; extra.qid = a.qid; }
+# |+      else if (s.verifyAnswers) s = markPractice(s, a.id);
+# |       s = applyAnswer(graph, s, a.id, a.result, extra);
+# |     });
+# |     return s;
+# |@@ -1081,6 +1103,7 @@
+# |     subgraph: subgraph,
+# |     isTestable: isTestable,
+# |     createSession: createSession,
+# |+    markPractice: markPractice,
+# |     applyAnswer: applyAnswer,
+# |     nextQuestion: nextQuestion,
+# |     replay: replay,
+# |diff --git a/diagnose/index.html b/diagnose/index.html
+# |index eebc3373c69f01fcc21adc4252a251803cc393ad..3d6c3bb74e2cbb61b2b191eb3c5c3ac8b7d32234 100644
+# |--- a/diagnose/index.html
+# |+++ b/diagnose/index.html
+# |@@ -19,7 +19,7 @@
+# | <meta name="twitter:description" content="选择一册教材，从第一个知识点开始按课本顺序逐点检查，保存真实学习进度；也可选择单点追溯先修、查漏补缺。">
+# | <meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="stylesheet" href="../assets/site.css">
+# | <link rel="stylesheet" href="style.css">
+# | <link rel="manifest" href="../manifest.webmanifest">
+# |@@ -35,7 +35,7 @@
+# | <header class="site-header no-print">
+# |   <div class="brand-area">
+# |   <a class="brand" href="../?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# |diff --git a/diagnose/style.css b/diagnose/style.css
+# |index 4969d84bd2cb3a78039fc77434cf72892f82f399..8c60dc92437bf616fbdb82d6261fd74332bdbbfe 100644
+# |--- a/diagnose/style.css
+# |+++ b/diagnose/style.css
+# |@@ -418,3 +418,98 @@ body.testing-active main#root { width: min(840px, 100%); padding: 12px; }
+# | @media (max-width: 280px), (max-height: 360px), (max-width: 600px) and (max-height: 420px) {
+# |   .question-card .test-actions { position: static; margin-top: 8px; }
+# | }
+# |+
+# |+/* 作答与结算延续图谱色彩，只在真实通过时出现奖章。 */
+# |+@media screen {
+# |+  .challenge-card {
+# |+    background: radial-gradient(ellipse at 0 0, var(--brand-soft), transparent 38%),
+# |+      linear-gradient(135deg, transparent 50%, var(--blue-soft)), var(--bg-elev);
+# |+  }
+# |+  .challenge-card h1 { display: flex; align-items: center; gap: .32em; color: var(--text); }
+# |+  .challenge-card h1::before {
+# |+    content: ''; flex: none; width: 1.65em; height: 1.65em;
+# |+    background: url('../assets/physics-objects.svg') 0 50% / 300% 300%;
+# |+  }
+# |+  .challenge-scope > label:has(input:checked) { box-shadow: inset 0 0 0 1px var(--brand); }
+# |+  .challenge-actions button.primary, .question-card .test-actions button { border-radius: 14px; }
+# |+  .challenge-preview-stats > div { border-radius: 15px; }
+# |+  .challenge-preview-stats > div:nth-child(2) strong { color: var(--ok); }
+# |+  .challenge-preview-stats > div:last-child strong { color: var(--warn); }
+# |+  .challenge-preview-meter { border: none; border-radius: 20px; background: var(--bg-muted); overflow: hidden; }
+# |+  .challenge-preview-meter::-webkit-progress-bar { background: var(--bg-muted); }
+# |+  .challenge-preview-meter::-webkit-progress-value { border-radius: inherit; background: var(--brand-gradient); }
+# |+  .challenge-preview-meter::-moz-progress-bar { border-radius: inherit; background: var(--brand-gradient); }
+# |+  .challenge-preview-plan { scrollbar-color: var(--field-line) transparent; }
+# |+  .testing-settings > summary { color: var(--brand-strong); }
+# |+  .testing-settings > summary::marker { color: var(--brand); font-size: .75em; }
+# |+  .question-card .test-step { font-weight: 650; color: var(--brand-strong); font-variant-numeric: tabular-nums; }
+# |+  .question-card .progress { height: 6px; }
+# |+  .question-card .progress > i { background: linear-gradient(92deg, #8b73df, #778ce5, #55b8db); }
+# |+  .question-card .q-text { background: var(--bg-muted); border-radius: 14px; }
+# |+  .question-card .q-title { color: var(--brand-strong); }
+# |+  .question-tools > summary { background: var(--bg-muted); }
+# |+  .question-card .test-actions { border-radius: 0 0 var(--radius) var(--radius); }
+# |+  .question-card .choice-key { color: var(--brand-strong); }
+# |+  .question-card button.choice { background: var(--bg-elev); border-radius: 12px; }
+# |+  .question-card button.choice.picked {
+# |+    color: var(--brand-strong);
+# |+    background: linear-gradient(120deg, var(--brand-soft), var(--bg-muted));
+# |+    box-shadow: inset 0 0 0 1px var(--brand), 0 4px 12px #34346f0f;
+# |+  }
+# |+  .question-card .verdict.ok::before { content: '✓ '; }
+# |+  .question-card .verdict.no::before { content: '× '; }
+# |+  .practice-note { margin: 8px 0; font-size: .86rem; }
+# |+  .question-explanation > summary { color: var(--brand-strong); }
+# |+  .result-conclusion {
+# |+    background: radial-gradient(ellipse at top right, var(--blue-soft), transparent 54%),
+# |+      radial-gradient(ellipse at top left, var(--brand-soft), transparent 52%), var(--bg-elev);
+# |+    padding-block: clamp(20px, 4.5vh, 50px); border-radius: 26px;
+# |+  }
+# |+  .result-conclusion:has(.passed) { background: radial-gradient(ellipse at top, var(--yellow-soft), transparent 64%), var(--bg-elev); }
+# |+  .result-kicker { font-size: .84rem; letter-spacing: .08em; font-weight: 700; }
+# |+  .result-kicker::before {
+# |+    content: ''; display: block; height: clamp(48px, 9vh, 82px); margin-bottom: 12px;
+# |+    background: url('../assets/planet.svg') center / contain no-repeat;
+# |+  }
+# |+  .result-conclusion:has(.passed) .result-kicker::before { background-image: url('../assets/medal.svg'); }
+# |+  .result-verdict { margin: 12px 0; }
+# |+  .result-disclosure[aria-expanded="true"] { border-color: var(--brand); color: var(--brand-strong); background: var(--brand-soft); }
+# |+  .result-note { max-width: 32em; margin-inline: auto; text-wrap: pretty; }
+# |+  .result-return-hint { font-size: .8rem; }
+# |+}
+# |+@media screen and (min-width: 800px) and (min-height: 620px) {
+# |+  body.testing-active main#root { width: min(900px, 100%); padding: 30px; }
+# |+  .testing-page { min-height: calc(100dvh - 60px); align-items: center; }
+# |+  .question-card {
+# |+    min-height: min(70dvh, 640px); padding: 28px 34px 22px; gap: 16px;
+# |+    background: linear-gradient(167deg, var(--brand-soft), transparent 27%), var(--bg-elev);
+# |+    border-radius: 25px;
+# |+  }
+# |+  .test-step { font-size: .95rem; }
+# |+  .question-card .q-title { margin-top: 5px; font-size: 1.35rem; }
+# |+  .question-card .q-text { padding: 18px; font-size: 1.15rem; line-height: 1.72; }
+# |+  .question-content { gap: 18px; }
+# |+  .question-card .choices { gap: 10px; }
+# |+  .question-card .ans-input { min-height: 54px; font-size: 1.1rem; }
+# |+  .question-card button.choice { min-height: 54px; padding: 10px 16px; font-size: 1.04rem; line-height: 1.5; }
+# |+  .question-card button.choice:hover { border-color: var(--brand); }
+# |+  .question-card .test-actions { margin: auto -34px -22px; padding: 16px 34px 22px; gap: 14px; }
+# |+  .question-card .test-actions button { min-height: 50px; font-size: 1.1rem; }
+# |+  .question-card .test-actions .primary { flex-grow: 1.8; }
+# |+  .compact-result { padding-top: clamp(12px, 6vh, 80px); }
+# |+  .result-conclusion h2 { font-size: 1.8rem; }
+# |+  .result-conclusion { margin-bottom: 22px; }
+# |+}
+# |+@media screen and (max-width: 640px) {
+# |+  .compact-result .result-disclosures { gap: 6px; }
+# |+  .compact-result .result-disclosure { font-size: .84rem; padding-inline: 9px; }
+# |+  .result-conclusion { padding-inline: 16px; }
+# |+  .result-conclusion h2 { font-size: 1.28rem; }
+# |+}
+# |+@media screen and (prefers-reduced-motion: no-preference) {
+# |+  .question-response, .result-panel:not([hidden]), .result-conclusion { animation: surface-enter .24s ease-out; }
+# |+  .question-card:has(#btn-submit) .question-stem { animation: surface-enter .22s ease-out; }
+# |+  .verdict.ok, .result-conclusion:has(.passed) .result-kicker::before { animation: award-enter .48s cubic-bezier(.19,.77,.28,1.25); }
+# |+  @keyframes award-enter { from { opacity: 0; scale: .83; translate: 0 5px; } }
+# |+}
+# |+.question-card .progress > i { transform-origin: left; }
+# |diff --git a/explore/app.js b/explore/app.js
+# |index a0d88a4cb840913ea10a4023905489e2f960d107..8b86e6411dd67d79a4548cd453dd07ac1d12c7e0 100644
+# |--- a/explore/app.js
+# |+++ b/explore/app.js
+# |@@ -61,6 +61,8 @@
+# |   var graphMotion = null;
+# |   var graphHalo = null;
+# |   var graphCamera = null;
+# |+  var routeTrail = null;
+# |+  var tracingFocus = false;
+# |   var pendingCameraTransition = null;
+# |   var graphStyleContext = null;
+# |   var graphSprings = null;
+# |@@ -420,7 +422,11 @@
+# |   }
+# |   function testBadge(passed, color, ink) {
+# |     var path = passed === 'expert' ? 'm11 3 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L3.2 8.7l5.4-.8Z' : passed ? 'm6 11 3 3 7-7' : 'm7 7 8 8m0-8-8 8';
+# |-    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="' + color + '" stroke="' + ink + '" stroke-width="2"/><path d="' + path + '" fill="none" stroke="' + ink + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+# |+    var star = passed === 'expert';
+# |+    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">' +
+# |+      '<circle cx="11" cy="11" r="10" fill="' + color + '" stroke="' + ink + '" stroke-width="2"/>' +
+# |+      '<path d="' + path + '" fill="' + (star ? ink : 'none') + '" stroke="' + ink +
+# |+      '" stroke-width="' + (star ? 0.65 : 2.5) + '" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+# |   }
+# |   function expertGlowStyle(colors, width, height, badge) {
+# |     var halo = typeof window !== 'undefined' && window.CnmGraphHalo
+# |@@ -451,9 +457,11 @@
+# |       text: cssVar('--node-text'),
+# |       edge: cssVar('--edge'),
+# |       edgeSoft: cssVar('--edge-soft'),
+# |+      edgeFocus: cssVar('--edge-focus') || cssVar('--node-current-border'),
+# |+      edgeTrace: cssVar('--edge-trace') || cssVar('--node-junior'),
+# |       passedBadge: testBadge(true, cssVar('--ok'), cssVar('--on-ok')),
+# |       failedBadge: testBadge(false, cssVar('--bad'), cssVar('--on-bad')),
+# |-      expertBadge: testBadge('expert', cssVar('--node-senior-bg'), cssVar('--node-senior'))
+# |+      expertBadge: testBadge('expert', '#473467', '#ffda67')
+# |     };
+# |   }
+# |@SPACE@
+# |@@ -567,14 +575,11 @@
+# |     if (graphSprings) graphSprings.stop();
+# |     if (graphMotion) graphMotion.stop();
+# |     cy.resize();
+# |-    var many = cy.nodes().length > 80;
+# |-    if (many) cy.minZoom(0.5);
+# |-    cy.fit(undefined, 36);
+# |-    if (many && cy.zoom() < 0.5) {
+# |-      cy.zoom(0.5);
+# |-      cy.center();
+# |-    }
+# |+    if (cy.nodes().length > 80) cy.minZoom(0.5);
+# |+    var target = cy.getFitViewport(undefined, 36);
+# |     if (graphMotion) graphMotion.start(cy);
+# |+    if (target && graphCamera) graphCamera.move(target, 340);
+# |+    else cy.fit(undefined, 36);
+# |   }
+# |@SPACE@
+# |   function closeDrawerIfMobile() {
+# |@@ -609,6 +614,7 @@
+# |     return camera;
+# |   }
+# |   function queueViewportSave() {
+# |+    if (graphCamera && graphCamera.active()) return; // 运镜完成或被接管时统一保存。
+# |     var camera = captureViewport();
+# |     if (!camera) return;
+# |     liveCamera = { context: renderedCameraContext, camera: camera };
+# |@@ -1058,9 +1064,18 @@
+# |@SPACE@
+# |   function clipLabel(name) {
+# |     var chars = Array.from(name || '');
+# |+    // 两行均衡换行，尽量保留知识点的全名，避开第二行行首的标点。
+# |     var limit = labelLimit();
+# |     if (chars.length <= limit) return name || '';
+# |-    return chars.slice(0, limit - 1).join('') + '…';
+# |+    if (chars.length > limit * 2) chars = chars.slice(0, limit * 2 - 1).concat('…');
+# |+    var split = Math.ceil(chars.length / 2);
+# |+    // 优先在短语分界处换行，例如“电磁铁 / 电磁继电器”。
+# |+    var boundary = chars.findIndex(function (c, i) {
+# |+      return i <= limit && chars.length - i <= limit && Math.abs(i - split) <= 2 && /[ 「“]/.test(c);
+# |+    });
+# |+    if (boundary > 0) split = boundary;
+# |+    else if (split < limit && /[、。？！：，）」”]/.test(chars[split])) split++;
+# |+    return chars.slice(0, split).join('').trim() + '\n' + chars.slice(split).join('').trim();
+# |   }
+# |@SPACE@
+# |   function hideTip() {
+# |@@ -1115,7 +1130,7 @@
+# |         target: target,
+# |         color: soft ? colors.edgeSoft : colors.edge
+# |       },
+# |-      classes: soft ? 'soft' : 'hard'
+# |+      classes: (soft ? 'soft' : 'hard') + (source === selected || target === selected ? ' route' : '')
+# |     };
+# |   }
+# |@SPACE@
+# |@@ -1215,17 +1230,17 @@
+# |   }
+# |@SPACE@
+# |   function graphStyles(colors, narrow, dense) {
+# |-    var textMax = narrow ? 116 : 140, boxW = narrow ? 132 : 156;
+# |+    var textMax = narrow ? 123 : 148, boxW = narrow ? 132 : 156;
+# |     return [
+# |       { selector: 'node', style: {
+# |-        label: 'data(label)', 'text-wrap': 'ellipsis', 'text-max-width': textMax + 'px',
+# |-        'text-overflow-wrap': 'anywhere',
+# |+        label: 'data(label)', 'text-wrap': 'wrap', 'text-max-width': textMax + 'px', 'line-height': 1.06,
+# |         'text-valign': 'center', 'text-halign': 'center',
+# |-        'font-size': 14, 'font-weight': 400, 'font-family': FONT, color: 'data(color)',
+# |+        'font-size': 15, 'font-weight': 400, 'font-family': FONT, color: 'data(color)',
+# |         'background-color': 'data(bg)', 'border-width': 3, 'border-color': 'data(border)',
+# |         shape: 'round-rectangle', width: boxW, height: 40, padding: 0, 'corner-radius': 12
+# |       } },
+# |-      { selector: 'node.current', style: { width: boxW * 1.05, height: 42, 'border-width': 4, 'z-index': 10 } },
+# |+      { selector: 'node.current', style: { width: boxW * 1.05, height: 42, 'border-width': 4, 'z-index': 10,
+# |+        'outline-color': colors.currentBorder, 'outline-width': 1.5, 'outline-opacity': 0.6, 'outline-offset': 3.5 } },
+# |       { selector: 'node:active', style: { 'overlay-opacity': 0 } },
+# |       { selector: 'node.test-passed, node.test-failed, node.test-expert', style: {
+# |         'background-width': 22, 'background-height': 22, 'background-fit': 'none',
+# |@@ -1240,10 +1255,17 @@
+# |       { selector: 'node.test-expert.current', style: expertGlowStyle(colors, boxW * 1.05, 42, colors.expertBadge) },
+# |       { selector: 'edge', style: {
+# |         width: 1.6, 'line-color': 'data(color)', 'target-arrow-color': 'data(color)',
+# |-        'target-arrow-shape': 'triangle', 'curve-style': dense ? 'straight' : 'bezier',
+# |-        'arrow-scale': 0.8, 'line-style': 'solid'
+# |+        'target-arrow-shape': 'triangle-backcurve', 'curve-style': dense ? 'straight' : 'bezier',
+# |+        'arrow-scale': 0.88, 'line-style': 'solid', 'line-cap': 'round', opacity: dense ? 0.54 : 0.72
+# |+      } },
+# |+      { selector: 'edge.soft', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 5], width: 1.5 } },
+# |+      { selector: 'edge.route', style: {
+# |+        width: 2.8, 'line-color': colors.edgeFocus || colors.currentBorder,
+# |+        'target-arrow-color': colors.edgeFocus || colors.currentBorder, opacity: 1, 'arrow-scale': 1.06, 'z-index': 2
+# |       } },
+# |-      { selector: 'edge.soft', style: { 'line-style': 'dashed', width: 1.5 } }
+# |+      { selector: 'edge.route.soft', style: {
+# |+        width: 2.4, 'line-color': colors.edgeTrace || colors.junior, 'target-arrow-color': colors.edgeTrace || colors.junior
+# |+      } }
+# |     ];
+# |   }
+# |@SPACE@
+# |@@ -1265,12 +1287,71 @@
+# |     });
+# |   }
+# |@SPACE@
+# |+  function clearRouteTrail() {
+# |+    if (routeTrail) { routeTrail.remove(); routeTrail = null; }
+# |+  }
+# |+
+# |+  function allowGraphEffects() {
+# |+    return !graphMotionPaused && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+# |+  }
+# |+
+# |+  // 单次流光沿关联线的箭头方向走。只在视角停稳后取一次端点，不逐帧修改图谱样式。
+# |+  function traceRoutes() {
+# |+    clearRouteTrail();
+# |+    var host = $('cy');
+# |+    if (!allowGraphEffects() || !cy || cy.destroyed() || !host.animate || !graphIsVisible()) return;
+# |+    var focus = cy.getElementById(selected);
+# |+    if (focus.empty()) return;
+# |+    var layer = document.createElement('div');
+# |+    layer.setAttribute('aria-hidden', 'true');
+# |+    layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1';
+# |+    var width = host.clientWidth, height = host.clientHeight;
+# |+    focus.connectedEdges().forEach(function (edge) {
+# |+      if (layer.childElementCount >= 8) return;
+# |+      // 当前图谱每对节点只有一条边，曲线、折线不画直线轨迹。
+# |+      if (edge.isLoop() || edge.parallelEdges().length !== 1) return;
+# |+      var a = edge.renderedSourceEndpoint(), b = edge.renderedTargetEndpoint();
+# |+      if (!a || !b || ![a.x, a.y, b.x, b.y].every(Number.isFinite)) return;
+# |+      var x = b.x - a.x, y = b.y - a.y, length = Math.hypot(x, y);
+# |+      if (length < 25 || length > 600 || Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > width ||
+# |+          Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > height) return;
+# |+      var spark = document.createElement('i'), color = edge.style('line-color');
+# |+      spark.style.cssText = 'position:absolute;left:0;top:-2.5px;width:21px;height:5px;border-radius:99px;' +
+# |+        'transform-origin:0 50%;background:linear-gradient(90deg,transparent,' + color + ' 62%,#fff)';
+# |+      layer.append(spark);
+# |+      function at(t) {
+# |+        return 'translate3d(' + (a.x + t * x) + 'px,' + (a.y + t * y) + 'px,0) rotate(' + Math.atan2(y, x) + 'rad)';
+# |+      }
+# |+      spark.animate({ transform: [at(0), at(1 - 21 / length)], opacity: [0, 1, 1, 0] },
+# |+        { duration: 460, delay: edge.source().id() === selected ? 170 : 0, easing: 'ease-in-out', fill: 'both' });
+# |+    });
+# |+    if (!layer.childElementCount) return;
+# |+    routeTrail = layer;
+# |+    host.append(layer);
+# |+    layer.animate({opacity: [1, 1, 0]}, 640).onfinish = function () {
+# |+      if (routeTrail === layer) clearRouteTrail();
+# |+    };
+# |+  }
+# |+
+# |+  function revealGraph(host) {
+# |+    if (!allowGraphEffects() || !host.animate) return;
+# |+    host.animate({ opacity: [0.12, 1] }, { duration: 260, easing: 'ease-out' });
+# |+  }
+# |+
+# |+  function glideToFocus(destination) {
+# |+    var pan = cy.pan(), distance = Math.hypot(destination.pan.x - pan.x, destination.pan.y - pan.y);
+# |+    if (graphCamera.active()) graphCamera.cancel();
+# |+    tracingFocus = true;
+# |+    graphCamera.move(destination, Math.min(560, 260 + distance * 0.45));
+# |+  }
+# |+
+# |   function mountGraphCamera() {
+# |     if (!window.CnmGraphCamera) return;
+# |     var graph = cy;
+# |     graphCamera = window.CnmGraphCamera.create({ cy: graph, container: $('cy'), duration: 560,
+# |       onStart: function () {
+# |         if (cy !== graph) return;
+# |+        clearRouteTrail();
+# |         if (graphMotion) graphMotion.hold('camera');
+# |         if (graphHalo) graphHalo.hold('camera');
+# |       },
+# |@@ -1279,6 +1360,8 @@
+# |         if (graphMotion) graphMotion.release('camera');
+# |         if (graphHalo) graphHalo.release('camera');
+# |         if (reason !== 'destroy') rememberViewport();
+# |+        if (tracingFocus && reason === 'complete') traceRoutes();
+# |+        tracingFocus = false;
+# |       }
+# |     });
+# |   }
+# |@@ -1324,15 +1407,17 @@
+# |       cy.nodes('.current').forEach(function (node) {
+# |         var tone = node.hasClass('primary') ? { bg: colors.primaryBg, border: colors.primary }
+# |           : node.hasClass('junior') ? { bg: colors.juniorBg, border: colors.junior } : { bg: colors.seniorBg, border: colors.senior };
+# |+        node.connectedEdges().removeClass('route');
+# |         node.removeClass('current'); node.data({ bg: tone.bg, border: tone.border });
+# |       });
+# |       var focus = cy.getElementById(selected);
+# |+      focus.connectedEdges().addClass('route');
+# |       focus.addClass('current'); focus.data({ bg: colors.currentBg, border: colors.currentBorder });
+# |     });
+# |     renderedCameraContext = after;
+# |     renderedExpanded = ancestorsOpen;
+# |     rememberViewport();
+# |-    graphCamera.move(centeredCamera(cy.zoom()));
+# |+    glideToFocus(centeredCamera(cy.zoom()));
+# |     return true;
+# |   }
+# |@SPACE@
+# |@@ -1347,7 +1432,7 @@
+# |     cy.viewport({ zoom: zoom, pan: { x: $('cy').clientWidth * x - point.x * zoom,
+# |       y: $('cy').clientHeight * y - point.y * zoom } });
+# |     rememberViewport();
+# |-    graphCamera.move(destination);
+# |+    glideToFocus(destination);
+# |   }
+# |@SPACE@
+# |   function renderGraph(restoreSavedCamera, transition) {
+# |@@ -1357,6 +1442,7 @@
+# |       pendingCameraTransition = transition || null;
+# |       return;
+# |     }
+# |+    clearRouteTrail();
+# |     if (window.CnmGraphLayout) window.CnmGraphLayout.cancel();
+# |     if (graphCamera) { graphCamera.destroy(); graphCamera = null; }
+# |     rememberViewport();
+# |@@ -1385,6 +1471,7 @@
+# |       cyEl.dataset.total = '';
+# |       syncGraphMotionButton();
+# |       emptyEl.hidden = false;
+# |+      $('graph-loading').hidden = true;
+# |       meta.textContent = '';
+# |       updateFold(0, false);
+# |       return;
+# |@@ -1403,12 +1490,14 @@
+# |       });
+# |     }
+# |     var depthLabel = upDepth === 'all' ? '全部祖先' : (upDepth + ' 层');
+# |-    var note = '长名称会省略，悬停或点按可看全名。';
+# |+    var note = '悬停或点按可看全名。';
+# |     if (folded) meta.textContent = '已按年级收起，全部 ' + total + ' 个知识点。向上 ' + depthLabel + '，向下 1 层。' + note;
+# |     else meta.textContent = '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。' + note;
+# |     updateFold(total, folded);
+# |     cyEl.hidden = false;
+# |     emptyEl.hidden = true;
+# |+    $('graph-loading').hidden = false;
+# |+    $('graph-loading').textContent = '正在绘制图谱…';
+# |     cyEl.dataset.ready = '0';
+# |     $('graph-viewport-tools').hidden = true;
+# |     cyEl.dataset.mode = folded ? 'grade' : 'full';
+# |@@ -1462,11 +1551,13 @@
+# |         renderedExpanded = ancestorsOpen;
+# |         if (!reuseScene) {
+# |         cy.on('pan zoom', queueViewportSave);
+# |+        cy.on('viewport grab destroy', clearRouteTrail);
+# |         cy.on('mouseover', 'node', function (event) { if (!graphSprings || !graphSprings.dragging()) showTip(event.target); });
+# |         cy.on('mouseout', 'node', function () { if (!tipFromTap) hideTip(); });
+# |         cy.on('tap', 'node', function (event) {
+# |           if (graphSprings && graphSprings.consumeTap(event)) { explicitNodeSelection = null; tipFromTap = false; hideTip(); return; }
+# |           var id = event.target.id();
+# |+          if (id === selected && !explicitNodeSelection) traceRoutes();
+# |           activateGraphNode(id);
+# |           // 局部图切换会清理旧提示，选中后再显示当前内容。
+# |           tipFromTap = true;
+# |@@ -1507,18 +1598,22 @@
+# |             cy.resize();
+# |             cy.fit(undefined, dense ? 24 : 28);
+# |             var framed = false;
+# |-            if ((heavy || (hasBookScope() && showWholeBook)) && cy.zoom() < 0.65) {
+# |-              cy.zoom(0.75);
+# |-              var focus = cy.getElementById(selected);
+# |-              if (focus && !focus.empty()) cy.center(focus);
+# |+            if ((heavy || (hasBookScope() && showWholeBook)) && cy.zoom() < 0.78) {
+# |+              cy.zoom(narrow ? Math.min(0.88, Math.max(0.8, cyEl.clientWidth / 470)) : 0.86);
+# |               framed = true;
+# |             }
+# |             if (!folded) {
+# |-              meta.textContent = (hasBookScope() && showWholeBook ? (isAllBookScope() ? '全网路图谱 ' : selectedVolumes.length > 1 ? '所选教材全图 ' : '本册全图 ') + total + ' 个知识点、' + edgeCount + ' 条先修。可拖动、缩放查看。' : '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。')
+# |-                + (framed ? '已对准当前知识点，可拖动查看其余节点。' : '')
+# |+              meta.textContent = (hasBookScope() && showWholeBook ? (isAllBookScope() ? '全网路图谱 ' : selectedVolumes.length > 1 ? '所选教材全图 ' : '本册全图 ') + total + ' 个知识点、' + edgeCount + ' 条关联。' : '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。')
+# |+                + (framed ? '可缩放查看。' : '')
+# |                 + note;
+# |             }
+# |             if (savedCamera) applyViewport(savedCamera);
+# |+            else if (framed) {
+# |+              // 说明文字换行后，按最终可用高度居中。
+# |+              cy.resize();
+# |+              var focus = cy.getElementById(selected);
+# |+              if (focus && !focus.empty()) cy.center(focus);
+# |+            }
+# |             var destination = transition ? centeredCamera(cy.zoom()) : null;
+# |             cyEl.dataset.ready = '1';
+# |             if (!transition) rememberViewport();
+# |@@ -1552,7 +1647,9 @@
+# |             }
+# |             if (graphSprings) cy.nodes().not('.grade').grabify();
+# |             mountGraphCamera();
+# |+            revealGraph(cyEl);
+# |             if (transition) startSelectionCamera(transition, destination);
+# |+            else traceRoutes();
+# |             pendingCameraTransition = null;
+# |           };
+# |           if (transition) finishLayout(); else requestAnimationFrame(finishLayout);
+# |@@ -1561,6 +1658,7 @@
+# |       } catch (error) {
+# |         if (error && error.name === 'AbortError') return;
+# |         cyEl.dataset.ready = 'err';
+# |+        $('graph-loading').textContent = '图谱没有加载成功，请刷新后重试。';
+# |         meta.textContent = '图没有画出来：' + (error && error.message ? error.message : error);
+# |       }
+# |     });
+# |@@ -1614,12 +1712,16 @@
+# |@SPACE@
+# |   function zoomBy(factor) {
+# |     if (!cy) return;
+# |-    if (graphCamera) graphCamera.cancel();
+# |-    var rect = cy.container().getBoundingClientRect();
+# |-    cy.zoom({
+# |-      level: Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor)),
+# |-      renderedPosition: { x: rect.width / 2, y: rect.height / 2 }
+# |-    });
+# |+    var rect = cy.container().getBoundingClientRect(), center = { x: rect.width / 2, y: rect.height / 2 };
+# |+    // 快速连按时累计目标倍率，从当前帧继续，保留正中所见的知识点。
+# |+    var base = graphCamera ? graphCamera.targetZoom() : cy.zoom();
+# |+    var zoom = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), base * factor));
+# |+    if (!graphCamera) { cy.zoom({ level: zoom, renderedPosition: center }); return; }
+# |+    var ratio = zoom / cy.zoom(), pan = cy.pan();
+# |+    graphCamera.move({ zoom: zoom, pan: {
+# |+      x: center.x + (pan.x - center.x) * ratio,
+# |+      y: center.y + (pan.y - center.y) * ratio
+# |+    } }, 210);
+# |   }
+# |@SPACE@
+# |   var locationOwner = window.CnmLastLocation && window.CnmLastLocation.owner ? window.CnmLastLocation.owner() : 'guest';
+# |@@ -1649,6 +1751,8 @@
+# |       el('h1', { text: '数据没有加载成功' }),
+# |       el('p', { text: message })));
+# |     $('graph-meta').textContent = '';
+# |+    $('cy').dataset.ready = 'err';
+# |+    $('graph-loading').textContent = '无法读取教材数据，请检查网络后刷新。';
+# |   }
+# |@SPACE@
+# |   function fillMoralityGrades() {
+# |@@ -1764,12 +1868,15 @@
+# |     if (motionToggle) motionToggle.addEventListener('click', function () {
+# |       graphMotionPaused = !graphMotionPaused;
+# |       try { localStorage.setItem(GRAPH_MOTION_PAUSED_KEY, graphMotionPaused ? '1' : '0'); } catch (error) { /* 不影响当前页。 */ }
+# |+      if (graphMotionPaused) clearRouteTrail();
+# |       if (graphMotion) graphMotion.setPaused(graphMotionPaused);
+# |       if (graphHalo) graphHalo.setPaused(graphMotionPaused);
+# |       syncGraphMotionButton();
+# |     });
+# |     var motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+# |-    if (motionPreference.addEventListener) motionPreference.addEventListener('change', syncGraphMotionButton);
+# |+    if (motionPreference.addEventListener) motionPreference.addEventListener('change', function () {
+# |+      clearRouteTrail(); syncGraphMotionButton();
+# |+    });
+# |     syncGraphMotionButton();
+# |     $('mobile-menu-toggle').addEventListener('click', function () {
+# |       var open = !document.querySelector('.site-header').classList.contains('menu-open');
+# |diff --git a/explore/index.html b/explore/index.html
+# |index 2b4c7f8ee7276f718ddf53fb681272fa1101a4bb..3617f6d79fb11d31bd79420bfb019656237633a9 100644
+# |--- a/explore/index.html
+# |+++ b/explore/index.html
+# |@@ -19,7 +19,7 @@
+# | <meta name="twitter:description" content="538 个科学与物理知识点及 974 条先修关系构成的全图谱：点开任意知识点，看它建立在什么之上、又通向哪里。">
+# | <meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="stylesheet" href="../assets/site.css">
+# | <link rel="stylesheet" href="../assets/explore.css">
+# | <link rel="preload" href="../assets/fonts/physicalmap-playful.woff" as="font" type="font/woff" crossorigin>
+# |@@ -36,7 +36,7 @@
+# | <header class="site-header">
+# |   <div class="brand-area">
+# |   <a class="brand" href="../?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# |@@ -133,7 +133,7 @@
+# |       <summary>图谱说明</summary>
+# |       <p>知识点之间的箭头表示关联关系。实线为强关联，虚线为弱关联。</p>
+# |       <p id="graph-drag-help">按住知识点拖动，关联点会弹性跟随，松手后渐渐回稳。拖动空白处可平移图谱。</p>
+# |-      <p>✓ 表示已通过检测，× 表示未通过；尚未完成检测的知识点不标记。</p>
+# |+      <p>✓ 表示已通过检测，× 表示未通过；⭐ 表示专家挑战通过。</p>
+# |     </details>
+# |     </div>
+# |     <div id="graph-stage" class="graph-stage">
+# |@@ -142,16 +142,17 @@
+# |         <button type="button" id="btn-zoom-in" aria-label="放大" title="放大"><svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.6 14.6 19.5 19.5M7.4 10h5.2M10 7.4v5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="zoom-label">放大</span></button>
+# |         <button type="button" id="btn-fit" aria-label="适配画面" title="适配画面"><svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="zoom-label">适配画面</span></button>
+# |       </div>
+# |-      <div id="cy" hidden role="img" tabindex="0" aria-label="选中知识点的局部先修图" aria-describedby="graph-drag-help graph-learning-hint"></div>
+# |+      <div id="cy" hidden data-ready="0" role="img" tabindex="0" aria-label="选中知识点的局部先修图" aria-describedby="graph-drag-help graph-learning-hint"></div>
+# |       <button type="button" id="graph-motion-toggle" class="graph-motion-toggle" aria-controls="cy" aria-pressed="false" title="暂停方框漂浮" hidden>暂停漂浮</button>
+# |-      <div id="graph-empty" class="graph-empty">
+# |+      <div id="graph-loading" class="graph-loading" role="status">正在绘制图谱…</div>
+# |+      <div id="graph-empty" class="graph-empty" hidden>
+# |         <p>选一个知识点后，这里只画它附近的先修，以及后面一层会用到它的知识点。</p>
+# |         <p class="muted">点节点可以换选中项，按住节点拖动可牵动关联点；拖动空白处可平移，滚轮可缩放。名称太长会省略，悬停或点按可看全名。</p>
+# |         <button type="button" id="pick-sample" class="btn btn-primary">先看看「欧姆定律」</button>
+# |       </div>
+# |       <div id="node-tip" class="node-tip" role="tooltip" hidden></div>
+# |     </div>
+# |-    <p class="graph-learning-hint" id="graph-learning-hint">点击知识点即可进入检测。</p>
+# |+    <p class="graph-learning-hint" id="graph-learning-hint">点选知识点，再点一次进入检测。</p>
+# |     <ul class="legend">
+# |       <li><i class="swatch sw-p"></i>小学</li>
+# |       <li><i class="swatch sw-j"></i>初中</li>
+# |@@ -163,7 +164,7 @@
+# |       <li class="legend-status"><span class="test-symbol test-expert" aria-hidden="true">⭐</span>专家挑战通过</li>
+# |       <li class="legend-status"><span class="test-symbol test-failed" aria-hidden="true">×</span>未通过，需巩固</li>
+# |     </ul>
+# |-    <p class="progress-note">按住方框拖动可牵动关联点，松手回稳。通过状态显示在角标中，卡片底色保留。</p>
+# |+    <p class="progress-note">拖动知识点可牵动关联点，拖动空白处可平移图谱。</p>
+# |     <p id="graph-meta" class="graph-meta"></p>
+# |@SPACE@
+# |   </section>
+# |diff --git a/index.html b/index.html
+# |index f961978e16d16dd98d1b7f86f8eee18fc18ad0b8..f51875d957fd8baaf56be8f8d3ece6a689d61434 100644
+# |--- a/index.html
+# |+++ b/index.html
+# |@@ -19,7 +19,7 @@
+# | <meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# | <meta name="description" content="科学（教科版小学一至六年级）与物理（人教版初中八、九年级和高中必修、选择性必修）的知识图谱。按册进入知识图谱，沿教材章节学习，也可检测薄弱点。">
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="assets/planet.svg" type="image/svg+xml">
+# | <script>
+# | (function () {
+# |   var id = location.hash.replace(/^#/, '');
+# |@@ -47,7 +47,7 @@
+# | <header class="site-header">
+# |   <div class="brand-area">
+# |   <a class="brand" href="./?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# |diff --git a/sw.js b/sw.js
+# |index 4070190187b7d55a9e77f9a7ccd35cf71a49d52a..2d6642ba17222a635101daaa1c9899660b6acf2a 100644
+# |--- a/sw.js
+# |+++ b/sw.js
+# |@@ -3,7 +3,7 @@
+# |  * 更新页面、脚本、样式或数据时必须增加 VERSION，避免跨版本混用。 */
+# | 'use strict';
+# |@SPACE@
+# |-var VERSION = 'v91';
+# |+var VERSION = 'v92';
+# | var CACHE = 'cnm-pwa-' + VERSION;
+# | var SCOPE = self.registration.scope;
+# | var GRAPH_DATA = ['data/topics.json', 'data/dependencies.json', 'data/cn-curriculum-standards.json', 'data/id-aliases.json'];
+# |@@ -30,6 +30,11 @@ var SHELL = [
+# |   'wrongbook/wrongbook.js',
+# |   'wrongbook/wrongbook.css',
+# |   'assets/site.css',
+# |+  'assets/physics-objects.svg',
+# |+  'assets/science-objects.svg',
+# |+  'assets/sky.svg',
+# |+  'assets/planet.svg',
+# |+  'assets/medal.svg',
+# |   'assets/theme.js',
+# |   'assets/explore.css',
+# |   'assets/graph-motion.js',
+# |diff --git a/tests/test_diagnose_baseline.js b/tests/test_diagnose_baseline.js
+# |index 5f8813bfc66b7741bfca603b92efd9870d59ced8..e2789da31f936ba4ebd78c13f430fc2bc18d7731 100644
+# |--- a/tests/test_diagnose_baseline.js
+# |+++ b/tests/test_diagnose_baseline.js
+# |@@ -117,6 +117,45 @@ for(const patch of [{v:9},{seed:{}},{confirm:'3'},{progressChildId:{}},{progress
+# | }
+# | ctx.D.graph=graph;ctx.session=previousSession;ctx.sessionMeta=previousMeta;
+# |@SPACE@
+# |+// 解析已可见、还未按“下一题”时就刷新，不能冲掉该知识点已出错的事实。
+# |+{
+# |+  const id='cnp_008', run = E.createSession(graph,[id],{confirm:4,seed:'a',verifyAnswers:true});
+# |+  const first=E.nextItem(graph,run);
+# |+  assert.equal(first.question.type,'choice');
+# |+  const feedback = {
+# |+    E, D:{graph}, window:{}, demo:null, session:run, sessionMeta:{label:id,progressChildId:null},
+# |+    ui:{answer:first.question.answer==='A'?'B':'A'}, sessionKey:()=>'round', returnToParam:null,
+# |+    returnPath:()=>'/explore/',safeReturnTo:()=>'',confirmParam:2,
+# |+    lsSet(key,value){assert.equal(key,'round');thisDraft=JSON.parse(JSON.stringify(value));},
+# |+    renderQuestion(){},render(){},syncProgress(){},resetUi(){},rememberStudyLocation(){}
+# |+  };
+# |+  let thisDraft;
+# |+  vm.createContext(feedback);
+# |+  vm.runInContext(section('function save()', 'function startSession(') +
+# |+    section('function rememberMiss(id)', 'function answerText(') +
+# |+    section('function restoreSession(saved)', 'function resumeStoredSession()') +
+# |+    section('function rebuild(answers, limit)', '/* ------------------------------------------------------------ 演示模式 */'),feedback);
+# |+  feedback.judgeAndGo(first);
+# |+  assert.equal(feedback.ui.verdict.verdict,'wrong');
+# |+  assert.deepStrictEqual(thisDraft.practiceOnly,[id]);
+# |+  assert.equal(thisDraft.answers.length,0);
+# |+  assert.equal(feedback.restoreSession(thisDraft),true);
+# |+  assert.equal(feedback.session.confirm,4,'恢复存档不能用 URL 降低题量');
+# |+  let clean=run;
+# |+  for(let i=0;i<4;i++) {
+# |+    const q=E.nextItem(graph,clean).question;
+# |+    clean=E.applyAnswer(graph,clean,id,'correct',{text:q.answer,prompt:q.prompt});
+# |+  }
+# |+  assert.equal(E.statusOf(clean,id),'mastered','重新开启的独立检测可正常通过');
+# |+  feedback.rebuild(clean.answers);
+# |+  assert.equal(E.statusOf(feedback.session,id),'shaky','本轮看到解析后重答只算练习');
+# |+  feedback.rebuild([]);
+# |+  feedback.rebuild(clean.answers);
+# |+  assert.equal(E.statusOf(feedback.session,id),'shaky','即使撤销至零题也保留标记');
+# |+  feedback.D.practice=true;
+# |+  assert.equal(feedback.restoreSession(thisDraft),false,'题库缺失不把正式存档应用到单道兼容样题');
+# |+}
+# |+
+# | // 新默认学科和按册入口直接进入教材模式，八上 / 八下不能合并。
+# | const routeContext = {
+# |   URLSearchParams, E, D: { graph, aliases: {} }, subject: 'physics',
+# |diff --git a/tests/test_graph_camera.js b/tests/test_graph_camera.js
+# |index f63c3e84e908ebae7dc95b25576dcde0185f4642..baf0f6ef7aef677997b91f2717e4bf4dd3e6fa40 100644
+# |--- a/tests/test_graph_camera.js
+# |+++ b/tests/test_graph_camera.js
+# |@@ -53,6 +53,16 @@ test('平移默认保留当前缩放，显式目标缩放遵循实际cy范围',(
+# |   f.api.move({pan:{x:1,y:2},zoom:100});f.run(600);assert.equal(f.cy.zoom(),3);
+# |   f.api.move({pan:{x:1,y:2},zoom:.0001});f.run(600);assert.equal(f.cy.zoom(),.1);f.dispose();
+# | });
+# |+test('连续缩放使用上一目标，按本次指定的时长收尾，之后恢复默认时长',()=>{
+# |+  const f=fixture(), pan=f.view().pan, first=f.api.targetZoom()*1.25;
+# |+  f.api.move({pan,zoom:first},200);f.tick(0);f.tick(100);
+# |+  near(f.api.targetZoom(),first);near(f.view().zoom,(1.2+first)/2);
+# |+  f.api.move({pan,zoom:f.api.targetZoom()*1.25},220);
+# |+  f.tick(0);f.tick(219);assert.ok(f.api.active());f.tick(1);
+# |+  near(f.view().zoom,first*1.25);assert.ok(!f.api.active());
+# |+  f.api.move({pan,zoom:1});f.tick(0);f.tick(220);assert.ok(f.api.active());f.tick(340);
+# |+  near(f.api.targetZoom(),1);assert.ok(!f.api.active());f.dispose();
+# |+});
+# | test('快速重选从当前中间视角继续，过期RAF不能覆盖新目标',()=>{
+# |   const f=fixture();f.api.move({pan:{x:537,y:176}});f.tick(0);f.tick(280);const at=f.view();
+# |   const stale=[...f.frames.values()][0];f.api.move({pan:{x:-120,y:360},zoom:.9});assert.deepEqual(f.view(),at);
+# |diff --git a/tests/test_pro_bank.js b/tests/test_pro_bank.js
+# |index ccdd01a1c0e0506a9d2fae7ccf64bc131ee17a8a..121c01e421674d2394734044feae6ed4f75df6e0 100644
+# |--- a/tests/test_pro_bank.js
+# |+++ b/tests/test_pro_bank.js
+# |@@ -70,7 +70,7 @@ for (const topic of supported) {
+# |       assert.equal(E.judgeQuestion(q,distractor.key).verdict,'wrong',q.id+' 干扰选项不能判对');
+# |     }
+# |   }
+# |-  let run=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-pass'});
+# |+  let run=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-pass',verifyAnswers:true});
+# |   while(E.nextItem(graph,run)) {
+# |     const item=E.nextItem(graph,run);
+# |     assert.equal(item.topicId,topic.id); assert.ok(questions.some(q=>q.id===item.question.id));
+# |@@ -81,7 +81,7 @@ for (const topic of supported) {
+# |   assert.equal(E.statusOf(run,topic.id),'mastered');
+# |   assert.deepEqual(Object.keys(run.status),[topic.id]);
+# |   assert.ok(Pro.validAnswers(graph,{targets:[topic.id],answers:run.answers}));
+# |-  const replay=E.replay(graph,[topic.id],run.answers,{mode:'target',confirm:4,seed:run.seed});
+# |+  const replay=E.replay(graph,[topic.id],run.answers,{mode:'target',confirm:4,seed:run.seed,verifyAnswers:true});
+# |   assert.equal(E.statusOf(replay,topic.id),'mastered');
+# |   assert.deepEqual(replay.answers.map(a=>a.qid),run.answers.map(a=>a.qid));
+# |   let failed=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-fail'});
+# |diff --git a/tests/test_progress.js b/tests/test_progress.js
+# |index 6415514370acda0aa58fbbe3776c7e49f9205bea..7d243e1f9fd69db56eb287e4855ee67aaa0d11c2 100644
+# |--- a/tests/test_progress.js
+# |+++ b/tests/test_progress.js
+# |@@ -81,6 +81,74 @@ test('重测中的未知状态保留先前有效结果；完成后取新结论',
+# |   assert.equal(api.statuses('child-a','science').cns_a.mark,'×');
+# | });
+# |@SPACE@
+# |+test('普通与专家都复核本轮原始作答，改判、错后重答及撤销不会补星，另开一轮仍可通过', () => {
+# |+  const { api } = load();
+# |+  const id = 'cnp_a', opts = { confirm: 2, verifyAnswers: true };
+# |+  for (const level of ['normal', 'pro']) {
+# |+    const extra = { subject: 'physics', level };
+# |+    const expected = level === 'pro' ? 1 : 0;
+# |+    const begin = () => Engine.createSession(graph, [id], opts);
+# |+    const correct = s => Engine.applyAnswer(graph, s, id, 'correct', {text:'A'});
+# |+    const pass = correct(correct(begin()));
+# |+    const missed = Engine.markPractice(begin(), id);
+# |+    const failed = [
+# |+      correct(Engine.applyAnswer(graph,begin(),id,'correct',{text:'B'})),
+# |+      correct(correct(missed)),
+# |+      Engine.replay(graph,[id],pass.answers,{...opts,practiceOnly:missed.practiceOnly}),
+# |+      Engine.replay(graph,[id],[pass.answers[0],pass.answers[0]],opts),
+# |+      Engine.replay(graph,[id],pass.answers.map(a=>({...a,text:''})),opts),
+# |+      Engine.replay(graph,[id],pass.answers.map(a=>({...a,text:'B'})),opts)
+# |+    ];
+# |+    failed.forEach((session,i)=>{
+# |+      assert.equal(Engine.statusOf(session,id),'shaky');
+# |+      record(api,level+'-corrected-'+i,session,t1,extra);
+# |+      assert.equal(api.statuses('child-a','physics',level)[id].mark,'×');
+# |+      assert.equal(api.achievements('child-a').total,expected);
+# |+    });
+# |+    record(api,level+'-pass',pass,t2,extra);
+# |+    record(api,level+'-repeat',pass,t3,extra);
+# |+    assert.equal(api.statuses('child-a','physics',level)[id].mark,'✓');
+# |+    assert.equal(api.achievements('child-a').total,expected+1);
+# |+  }
+# |+});
+# |+
+# |+test('单元和整册按知识点独立判定，跳过后改对的知识点不算通过，不影响其他点', () => {
+# |+  const { api } = load();
+# |+  const ids = ['cns_a','cns_b'], opts = { mode:'textbook', confirm:2, verifyAnswers:true };
+# |+  let s = Engine.createSession(graph,ids,opts);
+# |+  s = Engine.applyAnswer(graph,s,ids[0],'skip');
+# |+  const corrected = s.answers.map(a=>({...a,result:'correct',text:'A'}));
+# |+  s = Engine.replay(graph,ids,corrected,{...opts,practiceOnly:s.practiceOnly});
+# |+  let next;
+# |+  while ((next = Engine.nextItem(graph,s))) {
+# |+    s = Engine.applyAnswer(graph,s,next.topicId,'correct',{text:'A'});
+# |+  }
+# |+  record(api,'chapter',s);
+# |+  assert.equal(api.statuses('child-a','science').cns_a.mark,'×');
+# |+  assert.equal(api.statuses('child-a','science').cns_b.mark,'✓');
+# |+  assert.equal(api.achievements('child-a').total,1);
+# |+});
+# |+
+# |+test('进度写入拒绝与通关结论矛盾的原始错题、跳过、重复题和练习标记', () => {
+# |+  const { api } = load();
+# |+  const s=run('cns_a',['correct','correct','correct']);
+# |+  for (const result of ['wrong','skip']) {
+# |+    record(api,result,{...s,answers:s.answers.map((a,i)=>i?a:{...a,result})});
+# |+  }
+# |+  record(api,'duplicate',{...s,answers:[s.answers[0],s.answers[0],s.answers[1]]});
+# |+  record(api,'practice',{...s,practiceOnly:['cns_a']});
+# |+  assert.equal(api.achievements('child-a').total,0);
+# |+  assert.deepStrictEqual(Object.keys(api.statuses('child-a','science')),[]);
+# |+});
+# |+
+# |+test('题库缺失时单道兼容样题仅作练习，不能替代正式检测', () => {
+# |+  const fallback = Engine.buildGraph([{...topics[0],diagnostic_question:{question:'算式',answer:'1'}}],[],[]);
+# |+  const s=Engine.createSession(fallback,['cns_a'],{verifyAnswers:true});
+# |+  assert.equal(fallback.hasBank,false);
+# |+  const finished=Engine.applyAnswer(fallback,s,'cns_a','correct',{text:'1'});
+# |+  assert.equal(Engine.statusOf(finished,'cns_a'),'shaky');
+# |+});
+# |+
+# | test('同次检测撤销已结束结论时回落前次有效结果；全新点撤销后标记消失', () => {
+# |   const { api } = load();
+# |   record(api,'old',run('cns_a',['correct','correct','correct']));
+# |diff --git a/wrongbook/index.html b/wrongbook/index.html
+# |index a9feb7bbb1a1d20994c67edfe5d6d53de80d7a62..7c6049f6e14cf9621c266c67df22143060a35035 100644
+# |--- a/wrongbook/index.html
+# |+++ b/wrongbook/index.html
+# |@@ -5,7 +5,7 @@
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>错题本 · 全网路物理学习图谱</title>
+# |-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+# |+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# |@@ -21,7 +21,7 @@
+# | <header class="site-header no-print">
+# |   <div class="brand-area">
+# |   <a class="brand" href="../?home=1">
+# |-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+# |+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
+# |     <span class="brand-copy">
+# |       <span class="brand-name">全网路物理学习图谱</span>
+# |       <span class="brand-kicker">查漏补缺，挑战自我</span>
+# END MAIN_PATCH
+# BEGIN MAIN_COMMIT
+# |tree 421618fdecacf06755bb263f3eb70bd3a95ecf0a
+# |parent 4bb31a8c1fd13f7d678d4c78c83187e9a064a31c
+# |author Codex <codex@openai.com> 1797672183 +0000
+# |committer Codex <codex@openai.com> 1797672183 +0000
+# |
+# |feat: refresh the learning atlas and require verified first answers for rewards
+# END MAIN_COMMIT
+# BEGIN DEMO_HTML_PATCH
+# |diff --git a/children/history.html b/children/history.html
+# |index fdbab4a01482a4e9b064458fcce694147d557cf4..a1a047dd35b93e9a5d1755990a7eed4905098429 100644
+# |--- a/children/history.html
+# |+++ b/children/history.html
+# |@@ -2,11 +2,14 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="../demo/seed.js"></script>
+# |+<script src="../demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="../demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>我的薄弱知识点 · 全网路物理学习图谱</title>
+# | <link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# |-<link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -58,9 +61,6 @@
+# | <script src="../assets/local-learning.js" defer></script>
+# | <script src="../assets/last-location.js" defer></script>
+# | <script src="history.js" defer></script>
+# |-<script src="../assets/stats-config.js" defer></script>
+# |-<script src="../assets/stats.js" defer></script>
+# |-<script src="../assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# |diff --git a/children/index.html b/children/index.html
+# |index 666390961ca7d5829b9583ec3ab6c927dbaff26f..fc66737e7d63140a4f490a2a4ddcc2844876e1f5 100644
+# |--- a/children/index.html
+# |+++ b/children/index.html
+# |@@ -2,11 +2,14 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="../demo/seed.js"></script>
+# |+<script src="../demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="../demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>本地个人中心 · 全网路物理学习图谱</title>
+# | <link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# |-<link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -187,9 +190,6 @@
+# | <script src="../assets/avatar-share.js" defer></script>
+# | <script src="avatar-center.js" defer></script>
+# | <script src="page.js" defer></script>
+# |-<script src="../assets/stats-config.js" defer></script>
+# |-<script src="../assets/stats.js" defer></script>
+# |-<script src="../assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# |diff --git a/diagnose/index.html b/diagnose/index.html
+# |index 3d6c3bb74e2cbb61b2b191eb3c5c3ac8b7d32234..c3eeccd066bad1be561f76648cc9038c1988ecca 100644
+# |--- a/diagnose/index.html
+# |+++ b/diagnose/index.html
+# |@@ -2,6 +2,10 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="../demo/seed.js"></script>
+# |+<script src="../demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="../demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1">
+# | <script src="../assets/theme.js"></script>
+# | <title>检测设置 · 全网路物理学习图谱</title>
+# |@@ -10,19 +14,18 @@
+# | <meta property="og:site_name" content="全网路物理学习图谱">
+# | <meta property="og:title" content="检测 · 全网路物理学习图谱">
+# | <meta property="og:description" content="选择一册教材，从第一个知识点开始按课本顺序逐点检查，保存真实学习进度；也可选择单点追溯先修、查漏补缺。">
+# |-<meta property="og:url" content="https://physicalmap.pages.dev/diagnose/">
+# |-<meta property="og:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta property="og:url" content="https://promotion-demo.physicalmap.pages.dev/diagnose/">
+# |+<meta property="og:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# | <meta property="og:image:width" content="1200">
+# | <meta property="og:image:height" content="630">
+# | <meta name="twitter:card" content="summary_large_image">
+# | <meta name="twitter:title" content="检测 · 全网路物理学习图谱">
+# | <meta name="twitter:description" content="选择一册教材，从第一个知识点开始按课本顺序逐点检查，保存真实学习进度；也可选择单点追溯先修、查漏补缺。">
+# |-<meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta name="twitter:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# | <link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="stylesheet" href="../assets/site.css">
+# | <link rel="stylesheet" href="style.css">
+# |-<link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -74,9 +77,6 @@
+# | <script src="pro-challenge.js" defer></script>
+# | <script src="../assets/last-location.js" defer></script>
+# | <script src="app.js" defer></script>
+# |-<script src="../assets/stats-config.js" defer></script>
+# |-<script src="../assets/stats.js" defer></script>
+# |-<script src="../assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# |diff --git a/explore/index.html b/explore/index.html
+# |index 3617f6d79fb11d31bd79420bfb019656237633a9..f01f932974ac26f07845a7bd6dc026e4d2e7d577 100644
+# |--- a/explore/index.html
+# |+++ b/explore/index.html
+# |@@ -2,6 +2,10 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="../demo/seed.js"></script>
+# |+<script src="../demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="../demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>知识图谱 · 全网路物理学习图谱</title>
+# |@@ -10,20 +14,19 @@
+# | <meta property="og:site_name" content="全网路物理学习图谱">
+# | <meta property="og:title" content="知识图谱 · 全网路物理学习图谱">
+# | <meta property="og:description" content="538 个科学与物理知识点及 974 条先修关系构成的全图谱：点开任意知识点，看它建立在什么之上、又通向哪里。">
+# |-<meta property="og:url" content="https://physicalmap.pages.dev/explore/">
+# |-<meta property="og:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta property="og:url" content="https://promotion-demo.physicalmap.pages.dev/explore/">
+# |+<meta property="og:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# | <meta property="og:image:width" content="1200">
+# | <meta property="og:image:height" content="630">
+# | <meta name="twitter:card" content="summary_large_image">
+# | <meta name="twitter:title" content="知识图谱 · 全网路物理学习图谱">
+# | <meta name="twitter:description" content="538 个科学与物理知识点及 974 条先修关系构成的全图谱：点开任意知识点，看它建立在什么之上、又通向哪里。">
+# |-<meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta name="twitter:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# | <link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# | <link rel="stylesheet" href="../assets/site.css">
+# | <link rel="stylesheet" href="../assets/explore.css">
+# | <link rel="preload" href="../assets/fonts/physicalmap-playful.woff" as="font" type="font/woff" crossorigin>
+# |-<link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -192,9 +195,6 @@
+# | <script src="../assets/graph-camera.js" defer></script>
+# | <script src="../assets/graph-layout.js" defer></script>
+# | <script src="app.js" defer></script>
+# |-<script src="../assets/stats-config.js" defer></script>
+# |-<script src="../assets/stats.js" defer></script>
+# |-<script src="../assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# |diff --git a/index.html b/index.html
+# |index f51875d957fd8baaf56be8f8d3ece6a689d61434..3383e7836effcca03ca2b6817fc34377ac9165ed 100644
+# |--- a/index.html
+# |+++ b/index.html
+# |@@ -2,6 +2,10 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="demo/seed.js"></script>
+# |+<script src="demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1">
+# | <script src="assets/theme.js"></script>
+# | <title>全网路物理学习图谱</title>
+# |@@ -9,14 +13,14 @@
+# | <meta property="og:site_name" content="全网路物理学习图谱">
+# | <meta property="og:title" content="全网路物理学习图谱">
+# | <meta property="og:description" content="小学科学与初高中物理知识图谱：按教材浏览知识点、梳理先修关系，再按需要检查掌握情况。">
+# |-<meta property="og:url" content="https://physicalmap.pages.dev/">
+# |-<meta property="og:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta property="og:url" content="https://promotion-demo.physicalmap.pages.dev/">
+# |+<meta property="og:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# | <meta property="og:image:width" content="1200">
+# | <meta property="og:image:height" content="630">
+# | <meta name="twitter:card" content="summary_large_image">
+# | <meta name="twitter:title" content="全网路物理学习图谱">
+# | <meta name="twitter:description" content="小学科学与初高中物理知识图谱：按教材浏览知识点、梳理先修关系，再按需要检查掌握情况。">
+# |-<meta name="twitter:image" content="https://physicalmap.pages.dev/assets/og-cover.jpg">
+# |+<meta name="twitter:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
+# |@SPACE@
+# | <meta name="description" content="科学（教科版小学一至六年级）与物理（人教版初中八、九年级和高中必修、选择性必修）的知识图谱。按册进入知识图谱，沿教材章节学习，也可检测薄弱点。">
+# | <link rel="icon" href="assets/planet.svg" type="image/svg+xml">
+# |@@ -34,7 +38,6 @@
+# | })();
+# | </script>
+# | <link rel="stylesheet" href="assets/site.css">
+# |-<link rel="manifest" href="manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -154,9 +157,6 @@
+# | <script src="assets/last-location.js" defer></script>
+# | <script src="assets/home.js" defer></script>
+# | <script>window.addEventListener('DOMContentLoaded', function () { window.__cnmHomeResume = window.CnmLastLocation ? window.CnmLastLocation.resumeHome() : Promise.resolve(false); });</script>
+# |-<script src="assets/stats-config.js" defer></script>
+# |-<script src="assets/stats.js" defer></script>
+# |-<script src="assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# |diff --git a/wrongbook/index.html b/wrongbook/index.html
+# |index 7c6049f6e14cf9621c266c67df22143060a35035..b56b739618e56647a66eb62cd0546b9777ed43bc 100644
+# |--- a/wrongbook/index.html
+# |+++ b/wrongbook/index.html
+# |@@ -2,11 +2,14 @@
+# | <html lang="zh-CN">
+# | <head>
+# | <meta charset="utf-8">
+# |+<meta name="robots" content="noindex,nofollow">
+# |+<script src="../demo/seed.js"></script>
+# |+<script src="../demo/bootstrap.js"></script>
+# |+<link rel="stylesheet" href="../demo/demo.css">
+# | <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+# | <script src="../assets/theme.js"></script>
+# | <title>错题本 · 全网路物理学习图谱</title>
+# | <link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
+# |-<link rel="manifest" href="../manifest.webmanifest">
+# | <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+# | <meta name="theme-color" content="#786685" media="(prefers-color-scheme: light)">
+# | <meta name="theme-color" content="#2d2d39" media="(prefers-color-scheme: dark)">
+# |@@ -55,9 +58,6 @@
+# | <script src="../assets/wrongbook.js" defer></script>
+# | <script src="../assets/last-location.js" defer></script>
+# | <script src="wrongbook.js" defer></script>
+# |-<script src="../assets/stats-config.js" defer></script>
+# |-<script src="../assets/stats.js" defer></script>
+# |-<script src="../assets/pwa.js" defer></script>
+# | <a class="site-about" href="https://github.com/Ultra-ss/cn-math-taxonomy" target="_blank" rel="noopener noreferrer" aria-label="关于本项目（GitHub，新窗口）" title="关于本项目">关于</a>
+# | </body>
+# | </html>
+# END DEMO_HTML_PATCH
+# BEGIN DEMO_COMMIT
+# |tree 171a5a92280cedda5e98da072fce189ee3019840
+# |parent 20f1c75111b990ab8382e8d8fc764b2c8e4df25f
+# |parent 5cfb07ddc05a7bb015e34f321603eda828d849e3
+# |author Codex <codex@openai.com> 1797672191 +0000
+# |committer Codex <codex@openai.com> 1797672191 +0000
+# |
+# |Merge branch 'main' into promotion-demo
+# |
+# |# Conflicts:
+# |#@TAB@children/history.html
+# |#@TAB@children/index.html
+# |#@TAB@wrongbook/index.html
+# END DEMO_COMMIT
