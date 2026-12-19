@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 100" stroke-linejoin="round">
+<defs>
+  <linearGradient id="ribbon" x2="1" y2="1"><stop stop-color="#5941a4"/><stop offset=".5" stop-color="#8771dd"/><stop offset="1" stop-color="#97c7ff"/></linearGradient>
+  <linearGradient id="rim" x2=".5" y2="1"><stop stop-color="#ffd787"/><stop offset=".5" stop-color="#fff7a3"/><stop offset="1" stop-color="#f79e52"/></linearGradient>
+  <linearGradient id="gold" x2=".7" y2="1"><stop stop-color="#fff299"/><stop offset=".55" stop-color="#ffd05a"/><stop offset="1" stop-color="#ff9850"/></linearGradient>
+  <path id="star" d="M0-10q1 9 8 10-7 1-8 10-1-9-8-10 7-1 8-10"/>
+</defs>
+<path d="m92 51-22 36 17-2 6 13 18-34 16 34 7-13 16 2-23-39" fill="url(#ribbon)"/>
+<circle cx="110" cy="42" r="36" fill="#e18a49"/>
+<circle cx="110" cy="39" r="36" fill="url(#rim)"/>
+<circle cx="110" cy="39" r="28" fill="url(#gold)" stroke="#ed9e49" stroke-width="2"/>
+<path d="m110 19 6 13 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z" fill="#e39936" stroke="#e39936" stroke-width="3"/>
+<path d="m110 17 6 13 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z" fill="#fff9d0" stroke="#fffde5" stroke-width="2"/>
+<use href="#star" x="41" y="41" fill="#f7ab4d"/><use href="#star" x="164" y="22" fill="#a19af4"/>
+<use href="#star" x="188" y="53" fill="#ffcb5e"/><use href="#star" x="89" y="16" fill="white"/>
+<g fill="none" stroke-width="4" stroke-linecap="round">
+<path d="m12 63 10-2m33-41-3-6m111 59 6 5" stroke="#9987ed"/>
+<path d="m38 78 8-6m149-52-7 6" stroke="#65c9e7"/>
+<path d="M20 24l4 4m132 25 3-2m47 19 2 1" stroke="#ff9a88"/>
+</g></svg>

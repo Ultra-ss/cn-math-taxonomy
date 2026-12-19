@@ -23,7 +23,7 @@
 <meta name="twitter:description" content="538 个科学与物理知识点及 974 条先修关系构成的全图谱：点开任意知识点，看它建立在什么之上、又通向哪里。">
 <meta name="twitter:image" content="https://promotion-demo.physicalmap.pages.dev/assets/og-cover.jpg">
 
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23ece5ef%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.7%22%20stroke-linejoin%3D%22round%22%20d%3D%22M6.6%204.8H17L27.4%2015.2V25Q27.4%2027.4%2025.2%2027.4H6.6Q4.4%2027.4%204.4%2025.2V7Q4.4%204.8%206.6%204.8Z%22%2F%3E%3Cpath%20fill%3D%22%23fffcf9%22%20d%3D%22M17.7%206.3%2026.1%2014.7H17.7Z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%221.35%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M17.7%206.3V14.7H26.1%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23786685%22%20stroke-width%3D%222.15%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8.3%2024.2H12.4Q14.2%2024.2%2014.2%2022.4V20.2Q14.2%2018.6%2016%2018.6H18.8%22%2F%3E%3Cpath%20fill%3D%22%23786685%22%20d%3D%22M18.5%2016.85%2023%2018.6%2018.5%2020.35Z%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="../assets/planet.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="../assets/explore.css">
 <link rel="preload" href="../assets/fonts/physicalmap-playful.woff" as="font" type="font/woff" crossorigin>
@@ -39,7 +39,7 @@
 <header class="site-header">
   <div class="brand-area">
   <a class="brand" href="../?home=1">
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="var(--logo-sheet)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M6.6 4.8H17L27.4 15.2V25Q27.4 27.4 25.2 27.4H6.6Q4.4 27.4 4.4 25.2V7Q4.4 4.8 6.6 4.8Z"/><path fill="var(--logo-fold)" d="M17.7 6.3 26.1 14.7H17.7Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" d="M17.7 6.3V14.7H26.1"/><path fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M8.3 24.2H12.4Q14.2 24.2 14.2 22.4V20.2Q14.2 18.6 16 18.6H18.8"/><path fill="currentColor" d="M18.5 16.85 23 18.6 18.5 20.35Z"/></svg>
+    <img class="logo" src="../assets/planet.svg" alt="" width="40" height="40">
     <span class="brand-copy">
       <span class="brand-name">全网路物理学习图谱</span>
       <span class="brand-kicker">查漏补缺，挑战自我</span>
@@ -136,7 +136,7 @@
       <summary>图谱说明</summary>
       <p>知识点之间的箭头表示关联关系。实线为强关联，虚线为弱关联。</p>
       <p id="graph-drag-help">按住知识点拖动，关联点会弹性跟随，松手后渐渐回稳。拖动空白处可平移图谱。</p>
-      <p>✓ 表示已通过检测，× 表示未通过；尚未完成检测的知识点不标记。</p>
+      <p>✓ 表示已通过检测，× 表示未通过；⭐ 表示专家挑战通过。</p>
     </details>
     </div>
     <div id="graph-stage" class="graph-stage">
@@ -145,16 +145,17 @@
         <button type="button" id="btn-zoom-in" aria-label="放大" title="放大"><svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.6 14.6 19.5 19.5M7.4 10h5.2M10 7.4v5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="zoom-label">放大</span></button>
         <button type="button" id="btn-fit" aria-label="适配画面" title="适配画面"><svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="zoom-label">适配画面</span></button>
       </div>
-      <div id="cy" hidden role="img" tabindex="0" aria-label="选中知识点的局部先修图" aria-describedby="graph-drag-help graph-learning-hint"></div>
+      <div id="cy" hidden data-ready="0" role="img" tabindex="0" aria-label="选中知识点的局部先修图" aria-describedby="graph-drag-help graph-learning-hint"></div>
       <button type="button" id="graph-motion-toggle" class="graph-motion-toggle" aria-controls="cy" aria-pressed="false" title="暂停方框漂浮" hidden>暂停漂浮</button>
-      <div id="graph-empty" class="graph-empty">
+      <div id="graph-loading" class="graph-loading" role="status">正在绘制图谱…</div>
+      <div id="graph-empty" class="graph-empty" hidden>
         <p>选一个知识点后，这里只画它附近的先修，以及后面一层会用到它的知识点。</p>
         <p class="muted">点节点可以换选中项，按住节点拖动可牵动关联点；拖动空白处可平移，滚轮可缩放。名称太长会省略，悬停或点按可看全名。</p>
         <button type="button" id="pick-sample" class="btn btn-primary">先看看「欧姆定律」</button>
       </div>
       <div id="node-tip" class="node-tip" role="tooltip" hidden></div>
     </div>
-    <p class="graph-learning-hint" id="graph-learning-hint">点击知识点即可进入检测。</p>
+    <p class="graph-learning-hint" id="graph-learning-hint">点选知识点，再点一次进入检测。</p>
     <ul class="legend">
       <li><i class="swatch sw-p"></i>小学</li>
       <li><i class="swatch sw-j"></i>初中</li>
@@ -166,7 +167,7 @@
       <li class="legend-status"><span class="test-symbol test-expert" aria-hidden="true">⭐</span>专家挑战通过</li>
       <li class="legend-status"><span class="test-symbol test-failed" aria-hidden="true">×</span>未通过，需巩固</li>
     </ul>
-    <p class="progress-note">按住方框拖动可牵动关联点，松手回稳。通过状态显示在角标中，卡片底色保留。</p>
+    <p class="progress-note">拖动知识点可牵动关联点，拖动空白处可平移图谱。</p>
     <p id="graph-meta" class="graph-meta"></p>
 
   </section>

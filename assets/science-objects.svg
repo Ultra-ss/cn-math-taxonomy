@@ -1,0 +1,223 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" fill="none" stroke="#344674" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="blue" x2=".7" y2="1">
+      <stop stop-color="#bfffff"/><stop offset=".45" stop-color="#73cffa"/><stop offset="1" stop-color="#5364cb"/>
+    </linearGradient>
+    <linearGradient id="azure" x2="1" y2=".25">
+      <stop stop-color="#5465b6"/><stop offset=".19" stop-color="#9adefd"/><stop offset=".4" stop-color="#94f1ff"/><stop offset="1" stop-color="#6960d1"/>
+    </linearGradient>
+    <linearGradient id="sea" x2=".7" y2="1">
+      <stop stop-color="#ffffaf"/><stop offset=".35" stop-color="#83f0c3"/><stop offset=".7" stop-color="#39c5c7"/><stop offset="1" stop-color="#428cc7"/>
+    </linearGradient>
+    <linearGradient id="iris" x2=".5" y2="1">
+      <stop stop-color="#f9e4ff"/><stop offset=".33" stop-color="#c4b3fa"/><stop offset=".72" stop-color="#8672e6"/><stop offset="1" stop-color="#574c9f"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".55" y2="1">
+      <stop stop-color="#ffffcb"/><stop offset=".48" stop-color="#ffe585"/><stop offset="1" stop-color="#f6955d"/>
+    </linearGradient>
+    <linearGradient id="coral" x2=".6" y2="1">
+      <stop stop-color="#ffcf95"/><stop offset=".4" stop-color="#ff9595"/><stop offset="1" stop-color="#d94c78"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".4" y2="1">
+      <stop stop-color="white"/><stop offset=".48" stop-color="#e5f8ff"/><stop offset="1" stop-color="#94b3ed"/>
+    </linearGradient>
+    <radialGradient id="ocean" cx=".29" cy=".18" r=".83">
+      <stop stop-color="#c5ffff"/><stop offset=".43" stop-color="#54c9fd"/><stop offset=".86" stop-color="#4b68d0"/><stop offset="1" stop-color="#7a8cef"/>
+    </radialGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#3f468b" stop-opacity=".38"/><stop offset="1" stop-color="#4a4999" stop-opacity="0"/>
+    </radialGradient>
+    <ellipse id="s" cx="50" cy="87" rx="39" ry="7" fill="url(#shade)" stroke="none"/>
+    <path id="star" fill="url(#gold)" stroke-width="1.2" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8Z"/>
+    <path id="glint" fill="white" stroke="none" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8Z"/>
+    <path id="shine" stroke="#fff" stroke-width="3" d="M0 0q3-6 10-8"/>
+  </defs>
+  <!-- 一年级：生长与观察 -->
+  <g>
+    <use href="#s"/>
+    <path fill="url(#azure)" d="M27 57h46l-5 24c-1 10-35 10-36 0Z"/>
+    <path fill="url(#gold)" d="M25 52q25-8 50 0v10c-9 5-41 5-50 0Z"/>
+    <ellipse cx="50" cy="52" rx="25" ry="5" fill="#625074"/>
+    <path d="M50 54q-3-16 9-30M50 49q-2-7-13-13" stroke-width="5"/>
+    <path d="M50 54q-3-16 9-30M50 49q-2-7-13-13" stroke="#7ddc9e" stroke-width="2"/>
+    <path fill="url(#sea)" d="M44 42Q19 50 12 22Q41 17 44 42ZM54 35Q54 10 86 11Q83 42 54 35Z"/>
+    <path d="M43 41 25 30m30 4 18-15m-9 7 1-7" stroke="#2b9294"/>
+    <path d="M59 23q2-5 9-7M20 26l6-1M36 70l1 6" stroke="white" stroke-width="3"/>
+    <circle cx="44" cy="74" r="1.7" fill="#344674"/><circle cx="56" cy="74" r="1.7" fill="#344674"/>
+    <path d="M47 78q3 3 6 0"/>
+    <use href="#star" x="43" y="14"/><use href="#star" transform="translate(85 51) scale(.7)"/>
+  </g>
+  <g transform="translate(100)">
+    <use href="#s"/>
+    <path fill="url(#sea)" d="M16 64c12-7 37 5 45-9s24-12 23 4c0 7-4 13 6 15-2 12-81 19-80 1q0-7 6-11Z"/>
+    <path d="M69 47q0-9-4-17m12 15 6-22" stroke-width="3"/>
+    <circle cx="64" cy="29" r="4" fill="url(#blue)"/><circle cx="84" cy="22" r="4" fill="url(#blue)"/>
+    <circle cx="70" cy="54" r="2" fill="#334667"/><circle cx="80" cy="53" r="2" fill="#334667"/>
+    <path d="M73 58q3 4 5 0"/>
+    <ellipse cx="67" cy="60" rx="4" ry="2" fill="#ff949e" stroke="none"/>
+    <circle cx="37" cy="46" r="26" fill="url(#iris)"/>
+    <path d="M53 66c8-10 5-32-10-34-24-4-26 26-9 27 14 2 15-17 5-16-7 0-5 7-3 7" stroke-width="6" stroke="#65519c"/>
+    <path d="M53 66c8-10 5-32-10-34-24-4-26 26-9 27 14 2 15-17 5-16-7 0-5 7-3 7" stroke-width="3" stroke="#fff2ac"/>
+    <use href="#shine" x="18" y="36"/>
+    <path d="M17 75q3 5 17 5" stroke="#fff" stroke-width="3"/>
+    <use href="#star" x="55" y="15"/><use href="#glint" x="51" y="49"/>
+  </g>
+  <!-- 二年级：家园与磁力 -->
+  <g transform="translate(200)">
+    <use href="#s"/>
+    <path d="M72 10a15 15 0 1 0 16 20Q66 32 72 10Z" fill="url(#gold)"/>
+    <ellipse cx="50" cy="77" rx="41" ry="9" fill="url(#sea)"/>
+    <path d="M21 50 42 24l20 26v26q-21 4-41-1Z" fill="url(#ice)"/>
+    <path d="M62 50h18v23l-18 3Z" fill="url(#blue)"/>
+    <path d="M42 23h21l23 29H61Z" fill="url(#iris)"/>
+    <path d="M47 30h20m-15 7h22m-16 8h20" stroke="#eee4ff" opacity=".7"/>
+    <path d="M13 51 41 18l28 33-5 6-23-27-23 27Z" fill="url(#blue)"/>
+    <path d="M20 48 40 24" stroke="white" stroke-width="3"/>
+    <circle cx="41" cy="46" r="6" fill="url(#gold)"/>
+    <path d="M35 77V63a7 7 0 0 1 14 0v14Z" fill="url(#coral)"/>
+    <path d="M68 58h7v9h-7Z" fill="url(#gold)"/>
+    <circle cx="45" cy="68" r="1"/>
+    <use href="#star" x="15" y="18"/><use href="#glint" x="67" y="37"/>
+  </g>
+  <g transform="translate(300)">
+    <use href="#s"/>
+    <g transform="translate(-2 2) rotate(35 50 50)">
+      <path d="M18 17h19v36a13 13 0 0 0 26 0V17h19v36a32 32 0 0 1-64 0Z" fill="url(#blue)"/>
+      <path d="M18 17h19v36a13 13 0 0 0 13 13v19a32 32 0 0 1-32-32Z" fill="url(#coral)"/>
+      <path d="M18 17h19v15H18Zm45 0h19v15H63Z" fill="url(#ice)"/>
+      <path d="M23 39v15q0 16 17 24M68 38v10m-45-26v5m45-5v5" stroke="white" stroke-width="3"/>
+      <path d="M76 39v14q0 18-19 26" stroke="#5661be" stroke-width="4"/>
+      <path d="M54 10 42 28l7 1-2 13 11-19h-7Z" fill="url(#gold)"/>
+    </g>
+    <use href="#star" x="24" y="19"/><use href="#star" x="86" y="71"/>
+    <path d="m76 15 5-7m1 12 9-4" stroke="#7783cb" stroke-width="3"/>
+  </g>
+  <!-- 三年级：天气与方向 -->
+  <g transform="translate(0 100)">
+    <use href="#s" transform="translate(10 10) scale(.8 .9)"/>
+    <path d="M63 8v6m0 40v6m-26-26h6m40 0h7M45 16l4 4m28 28 5 5M45 52l4-4m28-28 5-5" stroke="#e5944f" stroke-width="4"/>
+    <circle cx="63" cy="34" r="16" fill="url(#gold)"/>
+    <use href="#shine" x="52" y="31"/>
+    <path d="M23 67a13 13 0 0 1-1-26c1-23 34-24 38-4q14-4 16 11c14 4 10 20-1 20Z" fill="url(#ice)"/>
+    <path d="M18 46q6-3 10 0m25-9q2 4 1 8m8-2q6-3 8 4" stroke="#92bce9" stroke-width="3"/>
+    <path d="M28 39q2-8 11-9m-24 24q0-4 3-5" stroke="white" stroke-width="4"/>
+    <path d="M30 72q-13 9-6 12t6-12Zm19 0q-13 10-6 14t6-14Zm19 1q-13 8-6 11t6-11Z" fill="url(#blue)"/>
+    <use href="#star" x="17" y="23"/><use href="#glint" x="62" y="56"/>
+  </g>
+  <g transform="translate(100 100)">
+    <use href="#s"/>
+    <circle cx="50" cy="17" r="9" fill="url(#gold)"/>
+    <circle cx="50" cy="17" r="4" fill="url(#ice)"/>
+    <circle cx="50" cy="55" r="34" fill="url(#iris)"/>
+    <circle cx="50" cy="52" r="34" fill="url(#gold)"/>
+    <circle cx="50" cy="52" r="28" fill="url(#ocean)"/>
+    <path d="M50 28v6m0 36v6M26 52h6m36 0h6M33 35l3 3m28 28 3 3M33 69l3-3m28-28 3-3" stroke="white" stroke-width="2.5"/>
+    <g transform="rotate(34 50 52)">
+      <path d="M50 25 59 52l-9 27-9-27Z" fill="url(#ice)"/>
+      <path d="M50 25 59 52H41Z" fill="url(#coral)"/>
+      <path d="M50 25 59 52l-9 27Z" fill="#363c98" opacity=".26" stroke="none"/>
+      <circle cx="50" cy="52" r="5" fill="url(#gold)"/>
+    </g>
+    <use href="#shine" x="24" y="37"/>
+    <use href="#star" x="17" y="18"/><use href="#star" x="85" y="74"/>
+  </g>
+  <!-- 四年级：空气与矿物 -->
+  <g transform="translate(200 100)">
+    <use href="#s" transform="translate(25 1) scale(.5 1)"/>
+    <path d="M39 58l6 21h10l6-21" stroke-width="2.5"/>
+    <path d="M41 74h18l-2 11q-7 4-14 0Z" fill="url(#gold)"/>
+    <path d="M42 78h16"/>
+    <path d="M40 66Q20 49 20 34C20 0 80 0 80 34Q80 49 60 66Z" fill="url(#iris)"/>
+    <path d="M44 66C25 35 32 9 50 9S75 35 56 66Z" fill="url(#blue)"/>
+    <path d="M48 66Q39 25 50 9Q61 25 52 66Z" fill="url(#gold)"/>
+    <path d="M23 45q6 11 13 4 6 11 14 3 9 8 14-3 8 6 13-4" stroke="#fff4c9" stroke-width="3"/>
+    <path d="M40 62q10 3 20 0v7H40Z" fill="url(#coral)"/>
+    <use href="#shine" x="26" y="29"/>
+    <path d="M36 33q0-9 5-15" stroke="white" stroke-width="3"/>
+    <use href="#star" x="84" y="54"/><use href="#star" x="14" y="45"/><use href="#glint" x="64" y="34"/>
+  </g>
+  <g transform="translate(300 100)">
+    <use href="#s"/>
+    <path d="M14 76q5-21 23-17 13-11 24 5 24-3 26 15-28 17-73 2Z" fill="url(#iris)"/>
+    <path d="M38 69 28 27 42 8l18 14 3 44-13 11Z" fill="url(#iris)"/>
+    <path d="M28 27 43 34 60 22 42 8l1 26 7 43" fill="url(#ice)"/>
+    <path d="M28 27 43 34l7 43-12-8Z" fill="url(#blue)"/>
+    <path d="M52 71 65 36l19-8 2 22-22 28Z" fill="url(#sea)"/>
+    <path d="M65 36 74 51l12-1-2-22-10 23-14 24" fill="url(#ice)"/>
+    <path d="M29 76 11 56l1-18 19 5 15 30Z" fill="url(#blue)"/>
+    <path d="M11 56 26 55l5-12-19-5 14 17 13 19" fill="url(#ice)"/>
+    <path d="M37 42 40 54m11-20 5-4M18 60l6 7" stroke="white" stroke-width="2.5"/>
+    <use href="#star" x="16" y="21"/><use href="#star" x="68" y="16"/><use href="#glint" x="50" y="46"/>
+    <path d="M35 80 47 62l10 5 6 15Z" fill="url(#gold)"/>
+  </g>
+  <!-- 五年级：微观世界与造船 -->
+  <g transform="translate(0 200)">
+    <use href="#s"/>
+    <path d="M52 24C92 29 91 79 54 83H36V72h18c25-3 24-32-2-36Z" fill="url(#iris)"/>
+    <path d="M64 31q12 5 14 16" stroke="white" stroke-width="3"/>
+    <path d="M21 64h37v5H21Z" fill="url(#blue)"/>
+    <path d="M26 64v-4h17v4Z" fill="url(#sea)"/>
+    <path d="M30 80q-9-4 0-11h20q9 7 0 11Z" fill="url(#gold)"/>
+    <path d="M17 88c0-10 6-11 14-11h37q11 0 12 11Z" fill="url(#blue)"/>
+    <path d="M26 81h30" stroke="white" stroke-width="2"/>
+    <g transform="rotate(28 45 32)">
+      <rect x="39" y="9" width="12" height="47" rx="2" fill="url(#ice)"/>
+      <rect x="36" y="7" width="18" height="8" rx="2" fill="url(#iris)"/>
+      <rect x="34" y="15" width="22" height="30" rx="3" fill="url(#azure)"/>
+      <rect x="32" y="42" width="26" height="7" rx="2" fill="url(#gold)"/>
+      <path d="M39 20v16" stroke="white" stroke-width="3"/>
+    </g>
+    <circle cx="59" cy="32" r="10" fill="url(#blue)"/>
+    <circle cx="59" cy="32" r="5" fill="url(#gold)"/>
+    <use href="#star" x="21" y="23"/><use href="#star" x="82" y="17"/>
+  </g>
+  <g transform="translate(100 200)">
+    <use href="#s"/>
+    <path d="M28 78 13 60q47 6 77-1L77 78Z" fill="url(#blue)"/>
+    <path d="M17 65q44 6 69-1l-3 6q-48 6-61 1Z" fill="url(#coral)"/>
+    <path d="M48 61V12" stroke-width="3"/>
+    <path d="M48 9 70 14l-22 6Z" fill="url(#coral)"/>
+    <path d="M45 11Q16 35 14 58Q29 53 45 55Z" fill="url(#ice)"/>
+    <path d="M45 11Q22 40 14 58Q27 51 33 52Z" fill="url(#sea)"/>
+    <path d="M52 22Q77 35 82 54Q68 51 52 57Z" fill="url(#gold)"/>
+    <path d="m57 32 9 7m-36 4 9-19" stroke="white" stroke-width="3"/>
+    <path d="M10 79q7 2 13-5 8 10 17 1 10 10 20 0 9 9 18-1 5 6 13 5-16 15-42 8-27 5-39-8Z" fill="url(#sea)"/>
+    <path d="M21 81h7m8 2h8m19 0h12" stroke="white" stroke-width="2"/>
+    <use href="#star" x="16" y="24"/><use href="#star" x="85" y="31"/>
+  </g>
+  <!-- 六年级：地球与宇宙 -->
+  <g transform="translate(200 200)">
+    <use href="#s" transform="translate(5 1) scale(.85 1)"/>
+    <path d="M45 65h10v18H45Z" fill="url(#gold)"/>
+    <path d="M25 87q2-8 25-8t25 8Z" fill="url(#iris)"/>
+    <g transform="rotate(24 50 42)">
+      <path d="M50 6v71m0-67a32 32 0 1 0 0 64" stroke-width="6"/>
+      <path d="M50 6v71m0-67a32 32 0 1 0 0 64" stroke="#ffe185" stroke-width="3"/>
+      <circle cx="50" cy="42" r="27" fill="url(#ocean)"/>
+      <g fill="url(#sea)" stroke="#3568aa" stroke-width="1.25">
+        <path d="M23 42q0-20 20-26l7 6-7 7-7 1-1 6 5 2 4-3 8 4-6 5-5-2-4 6-8-3Z"/>
+        <path d="M36 47q-9 0-6 7l8 12 6 2 1-8 8-8-4-6-8-3Z"/>
+        <path d="M62 18 54 31l3 8 7 4 1 10 5 4 7-14q0-16-15-25Z"/>
+      </g>
+      <path d="M24 41q26 7 52 0M50 15q23 26 0 54-23-27 0-54" stroke="white" opacity=".4"/>
+      <path d="M30 32q5-10 15-11" stroke="white" stroke-width="3"/>
+    </g>
+    <use href="#star" x="83" y="54"/><use href="#star" x="17" y="16"/>
+  </g>
+  <g transform="translate(300 200)">
+    <use href="#s" transform="translate(15 0) scale(.7 1)"/>
+    <g transform="rotate(-28 50 50)">
+      <ellipse cx="50" cy="50" rx="47" ry="14" fill="url(#gold)"/>
+      <ellipse cx="50" cy="50" rx="39" ry="8" fill="#545699"/>
+      <circle cx="50" cy="50" r="28" fill="url(#ocean)"/>
+      <path d="M28 33q22 8 44 0l3 5q-25 9-50 0Zm-6 16q28 8 56 0l-1 6q-27 7-54 0ZM28 67q22 4 44 0l-5 5H33Z" fill="url(#iris)" stroke="none"/>
+      <path d="M26 41q24 8 48 0M34 28q16 5 32 0" stroke="#9bffe9" stroke-width="3"/>
+      <path d="M3 50a47 14 0 0 0 94 0h-8a39 8 0 0 1-78 0Z" fill="url(#gold)"/>
+      <path d="M11 55q20 9 55 5" stroke="white" stroke-width="2"/>
+      <use href="#shine" x="34" y="36"/>
+    </g>
+    <use href="#star" x="22" y="24"/><use href="#star" x="69" y="15"/><use href="#glint" x="59" y="40"/>
+    <circle cx="80" cy="76" r="7" fill="url(#coral)"/>
+    <circle cx="78" cy="74" r="2" fill="#fff" stroke="none"/>
+  </g>
+</svg>

@@ -111,6 +111,12 @@
       if (!rows.size || !Array.from(rows.values()).some(visible)) { freeze(); return; }
       draw(); schedule(); state();
     }
+    // 平移和缩放不会改变专家名单。镜头运动期间冻结光晕，避免逐帧扫描整张图。
+    function viewportChanged() {
+      if (!rows.size || !allowed()) return;
+      if (frame !== null && !Array.from(rows.values()).some(visible)) freeze();
+      else if (frame === null) schedule();
+    }
     function queueRefresh() {
       if (refreshQueued || !alive()) return;
       refreshQueued = true;
@@ -142,7 +148,7 @@
     function hidden() { pageHidden = true; grabbed.clear(); pointers.clear(); delete holds.drag; freeze(); }
     function shown() { pageHidden = false; schedule(true); }
     function coreDestroyed() { rendererGone = true; freeze(); rows.clear(); }
-    cy.on('class add remove', queueRefresh); cy.on('pan zoom', refresh); cy.on('grab', 'node', grab); cy.on('free', 'node', free); cy.on('destroy', coreDestroyed);
+    cy.on('class add remove', 'node', queueRefresh); cy.on('pan zoom', viewportChanged); cy.on('grab', 'node', grab); cy.on('free', 'node', free); cy.on('destroy', coreDestroyed);
     on(container, 'pointerdown', pointerDown, true);
     on(doc, 'pointerup', pointerEnd, true); on(doc, 'pointercancel', pointerEnd, true);
     on(doc, 'touchend', touchEnd, true); on(doc, 'touchcancel', touchEnd, true);
@@ -160,7 +166,7 @@
       destroy: function () {
         if (destroyed) return;
         freeze(); rows.forEach(clear); rows.clear();
-        cy.off('class add remove', queueRefresh); cy.off('pan zoom', refresh); cy.off('grab', 'node', grab); cy.off('free', 'node', free); cy.off('destroy', coreDestroyed);
+        cy.off('class add remove', 'node', queueRefresh); cy.off('pan zoom', viewportChanged); cy.off('grab', 'node', grab); cy.off('free', 'node', free); cy.off('destroy', coreDestroyed);
         cleanups.forEach(function (fn) { fn(); }); cleanups = []; destroyed = true; state();
       } };
   }

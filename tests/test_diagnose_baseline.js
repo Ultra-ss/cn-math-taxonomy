@@ -117,6 +117,45 @@ for(const patch of [{v:9},{seed:{}},{confirm:'3'},{progressChildId:{}},{progress
 }
 ctx.D.graph=graph;ctx.session=previousSession;ctx.sessionMeta=previousMeta;
 
+// 解析已可见、还未按“下一题”时就刷新，不能冲掉该知识点已出错的事实。
+{
+  const id='cnp_008', run = E.createSession(graph,[id],{confirm:4,seed:'a',verifyAnswers:true});
+  const first=E.nextItem(graph,run);
+  assert.equal(first.question.type,'choice');
+  const feedback = {
+    E, D:{graph}, window:{}, demo:null, session:run, sessionMeta:{label:id,progressChildId:null},
+    ui:{answer:first.question.answer==='A'?'B':'A'}, sessionKey:()=>'round', returnToParam:null,
+    returnPath:()=>'/explore/',safeReturnTo:()=>'',confirmParam:2,
+    lsSet(key,value){assert.equal(key,'round');thisDraft=JSON.parse(JSON.stringify(value));},
+    renderQuestion(){},render(){},syncProgress(){},resetUi(){},rememberStudyLocation(){}
+  };
+  let thisDraft;
+  vm.createContext(feedback);
+  vm.runInContext(section('function save()', 'function startSession(') +
+    section('function rememberMiss(id)', 'function answerText(') +
+    section('function restoreSession(saved)', 'function resumeStoredSession()') +
+    section('function rebuild(answers, limit)', '/* ------------------------------------------------------------ 演示模式 */'),feedback);
+  feedback.judgeAndGo(first);
+  assert.equal(feedback.ui.verdict.verdict,'wrong');
+  assert.deepStrictEqual(thisDraft.practiceOnly,[id]);
+  assert.equal(thisDraft.answers.length,0);
+  assert.equal(feedback.restoreSession(thisDraft),true);
+  assert.equal(feedback.session.confirm,4,'恢复存档不能用 URL 降低题量');
+  let clean=run;
+  for(let i=0;i<4;i++) {
+    const q=E.nextItem(graph,clean).question;
+    clean=E.applyAnswer(graph,clean,id,'correct',{text:q.answer,prompt:q.prompt});
+  }
+  assert.equal(E.statusOf(clean,id),'mastered','重新开启的独立检测可正常通过');
+  feedback.rebuild(clean.answers);
+  assert.equal(E.statusOf(feedback.session,id),'shaky','本轮看到解析后重答只算练习');
+  feedback.rebuild([]);
+  feedback.rebuild(clean.answers);
+  assert.equal(E.statusOf(feedback.session,id),'shaky','即使撤销至零题也保留标记');
+  feedback.D.practice=true;
+  assert.equal(feedback.restoreSession(thisDraft),false,'题库缺失不把正式存档应用到单道兼容样题');
+}
+
 // 新默认学科和按册入口直接进入教材模式，八上 / 八下不能合并。
 const routeContext = {
   URLSearchParams, E, D: { graph, aliases: {} }, subject: 'physics',

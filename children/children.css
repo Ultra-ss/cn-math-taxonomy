@@ -241,3 +241,18 @@ main.kids { width: min(760px, 100%); margin: 0 auto; padding: 20px 16px 56px; }
   .achievement-owner-label { margin-left: auto; }
   .achievement-medal { padding: 6px 8px; }
 }
+
+@media screen {
+  main.kids.center-page > .lede { max-width: 100%; text-wrap: pretty; color: var(--muted); font-size: .91rem; }
+  .center-page .center-wrongbook { background: linear-gradient(120deg, var(--yellow-soft), var(--bg-elev) 86%); }
+  .center-wrongbook p { font-size: .91rem; }
+  .center-page .center-achievements { background: linear-gradient(155deg, var(--brand-soft), transparent 32%), var(--bg-elev); }
+  .center-achievements .center-section-head h2::before {
+    content: ''; display: inline-block; width: 1.3em; height: 1.3em; margin-right: 8px;
+    background: url('../assets/medal.svg') center / cover no-repeat;
+    vertical-align: -.3em;
+  }
+  .center-page .center-tools :is(.center-disclosure,#weak-points) { transition: border-color .24s, box-shadow .24s; }
+  .center-page .center-tools :is(.center-disclosure,#weak-points):hover { border-color: var(--field-line); }
+  .center-page .kid-empty { background: var(--bg-elev); border: 1px dashed var(--field-line); }
+}

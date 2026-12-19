@@ -127,7 +127,7 @@
         var zoom = Number(graph.zoom());
         if (zoom > 0 && Number.isFinite(zoom) && zoom !== renderedZoom) {
           var ratio = renderedZoom / zoom;
-          batch(function () { rows.forEach(function (row) {
+          batch(function () { visible.forEach(function (row) {
             if (!row.dx && !row.dy) return;
             row.dx *= ratio; row.dy *= ratio;
             row.node.position({ x: row.x + row.dx, y: row.y + row.dy });
@@ -135,7 +135,7 @@
           renderedZoom = zoom;
         }
       }
-      freeze(); resumeSoon();
+      if (!holds.camera) { freeze(); resumeSoon(); }
     }
     function setPaused(value) { paused = !!value; freeze(); if (!paused) resumeSoon(); }
     function start(cy) {

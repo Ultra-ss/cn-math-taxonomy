@@ -475,3 +475,143 @@ body.page-explore .site-footer { flex: none; }
   .node-diagnose-dialog h2 { font-size: 1.1rem; margin-bottom: 8px; }
   .node-diagnose-dialog p { margin-bottom: 14px; }
 }
+
+/* 图谱画布仅使用无连线的星点底图，图上每条线都代表真实关联。 */
+@media screen {
+  .graph-pane { background: var(--bg-elev); }
+  .graph-stage {
+    --grid-dot: #776cba2b;
+    --space: radial-gradient(ellipse at 16% 12%, #e8e5ff, transparent 51%), radial-gradient(ellipse at 96% 93%, #dcecff, transparent 56%), #f9f9ff;
+    background: radial-gradient(circle, var(--grid-dot) 1px, transparent 1.2px) center / 23px 23px, var(--space);
+    box-shadow: inset 0 5px 16px #39357906;
+  }
+  :root[data-theme="dark"] .graph-stage {
+    --grid-dot: #c1c1ff26;
+    --space: radial-gradient(ellipse at 10% 0%, #28244f, transparent 54%), radial-gradient(ellipse at 97% 100%, #172c53, transparent 58%), #10142c;
+  }
+  .graph-stage::before {
+    content: ''; pointer-events: none; position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='347' height='298' fill='%239490dc' opacity='.53'%3E%3Cpath d='M63 73q0 5 5 6-5 0-5 6 0-5-5-6 5-1 5-6M249 210q0 4 4 5-4 0-4 5 0-5-4-5 4 0 4-5'/%3E%3Ccircle cx='279' cy='112' r='1.8'/%3E%3Ccircle cx='120' cy='193' r='1.5'/%3E%3C/svg%3E") center;
+  }
+  .graph-viewport-tools, .graph-motion-toggle { box-shadow: 0 4px 18px #39357910; }
+  .graph-viewport-tools { border-radius: 16px; }
+  .graph-motion-toggle { background: color-mix(in srgb, var(--bg-elev) 90%, transparent); }
+  body.page-explore .node-tip { background: var(--bg-elev); color: var(--text); border: 1px solid var(--line); }
+  .graph-learning-hint { text-align: center; background: var(--header-wash); font-weight: 600; }
+  .graph-learning-hint::before { content: '✦'; margin-right: .5em; color: var(--brand); }
+  .list, .detail, .side-tools { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .vol > summary { color: var(--brand-strong); }
+  .chap > summary { font-size: .89rem; }
+  .chap > summary::marker, .vol > summary::marker, .standards-disclosure > summary::marker { font-size: .8em; color: var(--brand); }
+  .chap > summary:hover, .vol > summary:hover { background-color: var(--bg-muted); }
+  .chapter-progress, .vol .count-pill {
+    display: inline-block; min-width: 34px; text-align: center;
+    font-size: .76rem; background: var(--bg-muted); border-radius: 8px; line-height: 1.65;
+    padding-inline: 6px;
+  }
+  .chapter-progress.is-complete { background: var(--ok-bg); color: var(--ok); }
+  .topic-item { padding-left: 27px; gap: 3px; box-shadow: none; }
+  .topic-item::before {
+    content: ''; position: absolute; top: 18px; left: 11px;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--line);
+  }
+  .topic-item.sel::before { background: var(--brand); }
+  .topic-item.sel { color: var(--brand-strong); background: var(--brand-soft); box-shadow: none; }
+  .topic-item .nm { font-weight: 650; font-size: .92rem; }
+  .topic-item .meta, .count { font-size: .76rem; font-weight: 500; }
+  .detail { background: var(--bg-elev); }
+  .detail h1 { color: var(--text); }
+  .detail .diag-btn { display: flex; justify-content: center; margin: 14px 0; }
+  .detail h2::before {
+    content: ''; display: inline-block; width: 4px; height: .87em;
+    border-radius: 4px; margin-right: 8px; vertical-align: -1px; background: var(--brand-gradient);
+  }
+  .detail .meta-grid { gap: 6px; }
+  .detail .meta-grid > div { display: flex; align-items: baseline; gap: 1em; background: transparent; border-radius: 0; border-bottom: 1px dashed var(--line); padding: 7px 0; }
+  .detail .meta-grid dt { flex: none; }
+  .detail .meta-grid dd { font-weight: 600; font-size: .92rem; }
+  .detail .learning-goals { background: linear-gradient(130deg, var(--brand-soft), var(--bg-muted)); border-radius: 16px; }
+  .detail .detail-section { font-size: .94rem; }
+  .detail .mastery-criteria li::marker { color: var(--brand); }
+  .node-diagnose-dialog { background: linear-gradient(165deg, var(--brand-soft), transparent 65%), var(--bg-elev); }
+  .node-diagnose-dialog h2 { padding-right: 36px; }
+  .node-diagnose-dialog h2::after {
+    content: ''; position: absolute; top: 14px; right: 18px;
+    background: url('planet.svg') center/contain no-repeat; width: 38px; height: 38px;
+  }
+}
+@media screen and (min-width: 901px) {
+  .explore {
+    grid-template-columns: clamp(236px, 20.6vw, 340px) minmax(0, 1fr) clamp(264px, 24vw, 400px);
+    gap: 12px; padding: 12px;
+  }
+  .explore.side-collapsed { grid-template-columns: minmax(0, 1fr) clamp(264px, 24vw, 400px); }
+  .side, .graph-pane, .detail { border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+  .side, .graph-pane { overflow: hidden; }
+  .side-tools { gap: 7px; flex: none; max-height: 73%; overflow: auto; }
+  .side-tools #q, .side-tools select, .book-picker > summary { font-size: .88rem; }
+  .side-tools .stage-tabs { display: flex; }
+  .side-tools .stage-tab { flex: 1; font-size: .86rem; padding: 6px 7px; min-height: 38px; border-radius: 11px; }
+  .book-context { padding: 11px 14px; gap: 8px; }
+  .book-actions { gap: 6px; }
+  .book-actions > *, .book-actions .btn { font-size: .8rem; min-height: 40px; padding: 8px 11px; }
+  .book-challenge-hint { flex-basis: 12em; }
+  .book-overview { flex-basis: 240px; }
+  .book-context .book-eyebrow, .book-context #book-note { font-size: .76rem; }
+  .graph-stage, #cy { min-height: 0; }
+  .legend { gap: 5px 14px; font-size: .76rem; font-weight: 600; }
+  .legend .test-symbol { width: 16px; height: 16px; font-size: .66rem; }
+  .graph-meta, .progress-note { font-size: .73rem; line-height: 1.5; }
+  .detail { padding: 18px 17px 38px; }
+}
+@media screen and (min-width: 901px) and (max-width: 1180px) {
+  .explore { padding: 6px; gap: 6px; }
+  .book-context { padding: 8px; }
+  .book-actions > *, .book-actions .btn { padding: 6px 8px; }
+  .book-picker > summary, .side-tools select { padding-inline: 7px; }
+}
+@media screen and (min-width: 901px) and (max-height: 630px) {
+  .book-context { padding-block: 6px; }
+  .graph-pane { overflow: auto; }
+  .graph-stage { min-height: 200px; }
+  .legend { gap: 3px 10px; }
+}
+@media screen and (max-width: 900px) {
+  .mobile-view-tabs { position: relative; background: var(--bg-elev); }
+  .mobile-view-tabs button[aria-selected="true"] { background: var(--brand-gradient); color: var(--on-brand); }
+  .mobile-view-tabs button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; }
+  .mobile-view-tabs button::before {
+    content: ''; width: 1.1em; height: 1.1em; background: currentColor;
+    mask: var(--tab-icon) center / contain no-repeat;
+  }
+  .mobile-view-tabs button:nth-child(1) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+  .mobile-view-tabs button:nth-child(2) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='5' r='3'/%3E%3Ccircle cx='5' cy='18' r='3'/%3E%3Ccircle cx='19' cy='18' r='3'/%3E%3Cpath d='m7 15 4-7m2 0 4 7M8 18h8'/%3E%3C/svg%3E"); }
+  .mobile-view-tabs button:nth-child(3) { --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect x='5' y='3' width='14' height='18' rx='2'/%3E%3Cpath d='M8 8h8m-8 4h8m-8 4h5'/%3E%3C/svg%3E"); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .detail > h1, .detail > .detail-section, .detail > .meta-grid, .explore.options-open #graph-options,
+  .site-header.menu-open #main-nav, .explore.directory-filters-open .side-tools { animation: surface-enter .24s ease-out; }
+}
+@media screen and (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .explore > :is(.detail, .side, .graph-pane) { animation: surface-enter .24s ease-out; }
+}
+@media screen and (min-width: 901px) {
+  .legend { justify-content: center; gap: 2px 16px; }
+  .legend::after { content: ''; flex: 0 0 100%; order: 1; }
+  .legend-status { order: 2; }
+  .progress-note, .graph-meta { text-align: center; }
+  .book-title-row { align-items: center; }
+}
+
+/* 网络较慢时显示绘制状态，避免提前出现无选中项的示例入口。 */
+.graph-loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 10px; pointer-events: none; color: var(--muted); font-size: .87rem;
+}
+.graph-loading::before { content: ''; width: 48px; height: 48px; background: url('planet.svg') center/contain no-repeat; }
+#cy[data-ready="1"] ~ .graph-loading { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #cy[data-ready="0"] ~ .graph-loading { animation: surface-enter .2s .16s backwards; }
+  #cy[data-ready="0"] ~ .graph-loading::before { animation: preparing-graph 1.4s ease-in-out infinite alternate; }
+  @keyframes preparing-graph { to { transform: translateY(-5px) rotate(12deg); } }
+}

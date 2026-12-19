@@ -421,6 +421,7 @@
         !topics(session.targets) || !session.targets.length || !natural(session.limit) || session.limit < 1 || session.limit > 1000 ||
         !natural(session.confirm) || session.confirm < 1 || session.confirm > 10 || !shortText(session.seed, 256) ||
         !shortText(session.label) || !validDate(session.savedAt) || !Array.isArray(session.answers) ||
+        (own(session, 'practiceOnly') && !topics(session.practiceOnly)) ||
         (own(session, 'avoid') && (!Array.isArray(session.avoid) || !session.avoid.every(function (qid) {
           // seenList 是全站共用，科学之后开启物理时自然包含科学题号。
           // 历史其他学科题号也仅用于排重，不能按本次活动学科限制。

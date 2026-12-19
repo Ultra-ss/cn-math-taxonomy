@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+  <linearGradient id="violet" x2=".8" y2="1"><stop stop-color="#cac6ff"/><stop offset=".5" stop-color="#8982eb"/><stop offset="1" stop-color="#5544a1"/></linearGradient>
+  <linearGradient id="blue" x2=".6" y2="1"><stop stop-color="#baffff"/><stop offset=".48" stop-color="#69c4fc"/><stop offset="1" stop-color="#5c62c4"/></linearGradient>
+  <linearGradient id="gold" x2=".4" y2="1"><stop stop-color="#fff9ae"/><stop offset=".4" stop-color="#ffcf61"/><stop offset="1" stop-color="#ed7a48"/></linearGradient>
+  <linearGradient id="coral" x2=".7" y2="1"><stop stop-color="#ffd1c8"/><stop offset=".5" stop-color="#ff8a80"/><stop offset="1" stop-color="#d94968"/></linearGradient>
+  <linearGradient id="ice" x2="1" y2=".1"><stop stop-color="#bcbcf5"/><stop offset=".33" stop-color="#fff"/><stop offset=".61" stop-color="#effaff"/><stop offset="1" stop-color="#8a99d9"/></linearGradient>
+  <radialGradient id="sun" cx=".32" cy=".27" r=".73"><stop stop-color="#fffac8"/><stop offset=".55" stop-color="#ffd565"/><stop offset="1" stop-color="#f79459"/></radialGradient>
+  <radialGradient id="orb" cx=".3" cy=".25" r=".8"><stop stop-color="#fff"/><stop offset=".2" stop-color="#a7f2ff"/><stop offset=".62" stop-color="#879cff"/><stop offset="1" stop-color="#6542b1"/></radialGradient>
+  <radialGradient id="shade"><stop stop-color="#503c99" stop-opacity=".23"/><stop offset="1" stop-color="#563e8a" stop-opacity="0"/></radialGradient>
+  <ellipse id="shadow" cx="50" cy="89" rx="35" ry="6" fill="url(#shade)"/>
+  <path id="star" fill="#fff" d="M0-7Q1-1 6 0Q1 1 0 7Q-1 1-6 0Q-1-1 0-7"/>
+  <path id="ray" d="M0-34v-6" stroke="#f19543" stroke-width="3.5"/>
+</defs>
+<!-- 光的色散 -->
+<g>
+  <use href="#shadow"/>
+  <path fill="url(#violet)" d="m11 75 36-62 18 7 24 57-27 8z"/>
+  <path fill="url(#blue)" d="m11 75 36-62 15 72z"/>
+  <path fill="#c4f9ff" d="M47 13 65 20 89 77 62 85Z" opacity=".7"/>
+  <path fill="#7869c7" d="m11 75 29-11 49 13-27 8z"/>
+  <path fill="#b9fdff" d="m40 64 7-51 15 72z" opacity=".55"/>
+  <path d="m6 38 21 11 28-7" stroke="#fff" stroke-width="5" fill="none"/>
+  <path d="M55 39 93 16v7L55 43Z" fill="#ff736c"/><path d="m55 42 38-19v8L55 44Z" fill="#ffbd4a"/>
+  <path d="m55 43 38-12v7L55 45Z" fill="#ffffaa"/><path d="m55 44 38-6v7L55 46Z" fill="#57dfc0"/>
+  <path d="m55 45 38 0v7L55 47Z" fill="#579fff"/><path d="m55 46 38 6v8L55 48Z" fill="#9371ef"/>
+  <path d="m11 75 36-62 18 7 24 57-27 8zM47 13l15 72" stroke="#fff" opacity=".82" stroke-width="2" fill="none"/>
+  <use href="#star" x="23" y="24"/><use href="#star" x="38" y="63"/>
+</g>
+<!-- 浮力 -->
+<g transform="translate(100)">
+  <use href="#shadow"/><g transform="rotate(12 50 45)">
+  <path d="M37 59 44 78h12l7-19" fill="none" stroke="#61569c" stroke-width="2.4"/>
+  <path d="m41 74 18 0-2 10q-7 4-14 0Z" fill="url(#gold)"/><rect x="39" y="73" width="22" height="5" rx="2" fill="#aa6764"/>
+  <path d="M50 8c-33 0-42 32-12 55h24C92 40 83 8 50 8" fill="url(#violet)"/>
+  <path d="M50 8c-20 0-28 29-8 55h16C78 37 70 8 50 8" fill="url(#ice)"/>
+  <path d="M50 8c-7 0-11 28-3 55h6c8-27 4-55-3-55" fill="url(#coral)"/>
+  <path d="M23 44Q49 55 77 44l-4 7q-23 9-46 0Z" fill="url(#gold)"/>
+  <rect x="37" y="60" width="26" height="6" rx="3" fill="url(#violet)"/>
+  <path d="M28 29q2-7 9-11" fill="none" stroke="#fff" stroke-width="3"/>
+  </g><use href="#star" x="18" y="52"/><use href="#star" x="82" y="15"/>
+</g>
+<!-- 电路 -->
+<g transform="translate(200)">
+  <use href="#shadow"/><g transform="rotate(18 50 49)">
+  <g transform="translate(50 44)">
+    <use href="#ray"/><use href="#ray" transform="rotate(45)"/><use href="#ray" transform="rotate(-45)"/><use href="#ray" transform="rotate(90)"/><use href="#ray" transform="rotate(-90)"/>
+  </g>
+  <path d="M50 16a27 27 0 0 0-19 46q6 6 6 12h26q0-6 6-12a27 27 0 0 0-19-46Z" fill="url(#sun)" stroke="#f7ae4a" stroke-width="2"/>
+  <path d="M45 71 39 44l7 5 4-6 4 6 7-5-6 27" fill="none" stroke="#bf7060" stroke-width="3"/>
+  <path d="M36 69h28v8c0 15-28 15-28 0Z" fill="url(#violet)"/>
+  <path d="m36 73 28-2m-27 10 26-2" stroke="#d6deff" stroke-width="4"/>
+  <path d="M31 41q2-10 11-14" stroke="white" stroke-width="5" fill="none"/>
+  </g><use href="#star" x="72" y="48"/>
+</g>
+<!-- 运动与力 -->
+<g transform="translate(0 100)">
+  <use href="#shadow"/><g transform="rotate(42 50 48)">
+  <path d="M40 69Q37 84 50 101Q63 84 60 69" fill="url(#coral)"/><path d="M44 70q-3 13 6 22 9-9 6-22" fill="#ffdc75"/>
+  <path d="M37 40q-17 6-13 36l15-14h22l15 14q4-30-13-36" fill="url(#violet)"/>
+  <path fill="url(#ice)" stroke="#8784c3" stroke-width="1.5" d="M50 1Q24 24 38 66h24Q76 24 50 1"/>
+  <path fill="url(#coral)" d="M50 1Q41 9 38 21q12 4 24 0Q59 9 50 1"/>
+  <rect x="37" y="64" width="26" height="7" rx="3" fill="#5c518e"/>
+  <circle cx="50" cy="37" r="10" fill="url(#orb)" stroke="#7468b0" stroke-width="3"/>
+  <path d="M50 51q-6 5 0 30 6-25 0-30" fill="url(#coral)"/></g>
+  <path d="m15 57 14-15m15 41 14-15" stroke="#f7a15b" stroke-width="2.5"/><use href="#star" x="32" y="20"/>
+</g>
+<!-- 万有引力 -->
+<g transform="translate(100 100)">
+  <use href="#shadow"/><g transform="rotate(-28 50 49)">
+  <ellipse cx="50" cy="49" rx="47" ry="12" stroke="url(#violet)" stroke-width="7" fill="none"/>
+  <circle cx="50" cy="49" r="31" fill="url(#sun)"/>
+  <path d="M20 42q30 10 60 0M27 30q23 9 46 0M29 71q21 4 42 0" stroke="#f89463" stroke-width="4" opacity=".55" fill="none"/>
+  <path d="M3 49c0 16 94 16 94 0" fill="none" stroke="url(#violet)" stroke-width="7"/>
+  <path d="M4 48c0 13 92 13 92 0" fill="none" stroke="#e0d8ff" stroke-width="2"/>
+  </g><circle cx="80" cy="16" r="7" fill="url(#orb)"/><use href="#star" x="20" y="24"/><use href="#star" x="86" y="68"/>
+</g>
+<!-- 磁场 -->
+<g transform="translate(200 100)">
+  <use href="#shadow"/><g transform="rotate(32 50 50)">
+  <path d="M19 16v40a31 31 0 0 0 62 0V16H61v40a11 11 0 0 1-22 0V16Z" fill="url(#coral)"/>
+  <path d="M19 16v40q0 24 22 30-17-8-16-30V16" fill="#ffc5a3"/>
+  <path d="M80 18v38q-1 22-21 29" fill="none" stroke="#bb5060" stroke-width="3"/>
+  <path d="M19 16h20v19H19zM61 16h20v19H61z" fill="url(#ice)" stroke="#9187ba" stroke-width="1.5"/>
+  <path d="M19 35h20m22 0h20" stroke="#514994" stroke-width="3"/>
+  <path d="M35 66q5 8 14 8" stroke="#ffe4bd" stroke-width="3" fill="none"/></g>
+  <path d="m33 8-11 18 12-3-4 15 17-22-13 3 6-10Z" fill="url(#gold)" stroke="#e49348" stroke-width="1.5"/>
+</g>
+<!-- 振动与波 -->
+<g transform="translate(0 200)">
+  <use href="#shadow"/>
+  <g transform="rotate(-13 50 50)">
+  <path d="M42 54Q53 37 53 22c-15 6-18 33-33 33" fill="none" stroke="url(#violet)" stroke-width="8"/>
+  <path d="M15 55c21 1 21-38 41-38s14 58 31 55" fill="none" stroke="#b2aeff" stroke-width="4"/>
+  <path d="M9 62c23 2 29-39 43-39 17 0 8 58 32 54" fill="none" stroke="url(#violet)" stroke-width="8"/>
+  <path d="M12 44c20-1 18 33 37 33 21 0 19-44 40-42" fill="none" stroke="url(#blue)" stroke-width="9"/>
+  <path d="M12 42c20-1 18 33 37 33 21 0 19-44 40-42" fill="none" stroke="#ccfaff" stroke-width="2"/>
+  <circle cx="62" cy="59" r="10" fill="url(#sun)"/><circle cx="26" cy="47" r="8" fill="url(#orb)"/></g>
+  <use href="#star" x="26" y="18"/>
+</g>
+<!-- 电磁波与通信 -->
+<g transform="translate(100 200)">
+  <use href="#shadow"/>
+  <g transform="rotate(-30 50 50)">
+  <path d="M12 50h76" stroke="#776ab4" stroke-width="6"/>
+  <g id="panel"><rect x="5" y="33" width="27" height="34" rx="3" fill="url(#violet)" stroke="#7874bc" stroke-width="2"/><path d="M6 44h25M6 56h25M18 34v32" stroke="#d1e7ff" stroke-width="2"/></g><use href="#panel" x="63"/>
+  <rect x="37" y="30" width="26" height="43" rx="8" fill="url(#gold)"/>
+  <rect x="37" y="46" width="26" height="14" rx="2" fill="url(#ice)"/>
+  <path d="M32 17c1 24 35 24 36 0" fill="url(#blue)"/>
+  <ellipse cx="50" cy="17" rx="18" ry="5" fill="url(#ice)"/>
+  <path stroke="#615b9a" stroke-width="3" d="M50 17V7"/>
+  <circle cx="50" cy="6" r="4" fill="url(#coral)"/>
+  <path fill="url(#violet)" d="M43 71h14l3 8H40z"/></g>
+  <path d="M8 32Q6 16 20 11M15 31q-1-9 7-13" fill="none" stroke="#928ae8" stroke-width="3"/>
+  <use href="#star" x="77" y="74"/>
+</g>
+<!-- 原子结构 -->
+<g transform="translate(200 200)">
+  <use href="#shadow"/>
+  <g fill="none" stroke-width="4">
+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#violet)"/>
+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#coral)" transform="rotate(60 50 49)"/>
+    <ellipse cx="50" cy="49" rx="17" ry="42" stroke="url(#blue)" transform="rotate(-60 50 49)"/>
+  </g>
+  <circle cx="50" cy="49" r="14" fill="url(#sun)"/>
+  <circle cx="60" cy="15" r="8" fill="url(#orb)"/>
+  <circle cx="14" cy="68" r="7" fill="url(#coral)"/>
+  <circle cx="81" cy="65" r="8" fill="url(#blue)"/>
+  <use href="#star" x="44" y="45"/>
+</g>
+</svg>

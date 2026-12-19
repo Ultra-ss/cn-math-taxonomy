@@ -3,7 +3,7 @@
  * 更新页面、脚本、样式或数据时必须增加 VERSION，避免跨版本混用。 */
 'use strict';
 
-var VERSION = 'v91';
+var VERSION = 'v92';
 var CACHE = 'cnm-pwa-' + VERSION;
 var SCOPE = self.registration.scope;
 var GRAPH_DATA = ['data/topics.json', 'data/dependencies.json', 'data/cn-curriculum-standards.json', 'data/id-aliases.json'];
@@ -30,6 +30,11 @@ var SHELL = [
   'wrongbook/wrongbook.js',
   'wrongbook/wrongbook.css',
   'assets/site.css',
+  'assets/physics-objects.svg',
+  'assets/science-objects.svg',
+  'assets/sky.svg',
+  'assets/planet.svg',
+  'assets/medal.svg',
   'assets/theme.js',
   'assets/explore.css',
   'assets/graph-motion.js',
