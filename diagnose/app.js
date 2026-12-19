@@ -269,7 +269,7 @@
     return v.filter(function (id) { return !window.StemCompat.isRetiredQid(id); });
   }
   function markSeen(qid) {
-    if (!qid || demo) return;
+    if (!qid || demo || D.practice) return;
     /* 这两个题号曾是古诗。已看过不能当成看过现在的语气题。 */
     if (window.StemCompat && window.StemCompat.isRetiredQid(qid)) return;
     const v = seenList();
@@ -374,6 +374,8 @@
     js[2].items.forEach(function (x) { stdById[x.id] = x; });
     const graph = E.buildGraph(topics, deps, questions);
     D = { topics: topics, deps: deps, stdById: stdById, graph: graph, tree: buildTree(topics), aliases: (js[3] && js[3].aliases) || {}, level: sessionLevel };
+    // 题库离线时仍能使用原有的单道样题，但不能冲掉正式检测存档或结算奖励。
+    D.practice = !graph.hasBank;
   }
 
   function buildTree(topics) {
@@ -400,7 +402,7 @@
   function childrenHref(path) { return '../children/' + (path || ''); }
   function fromQuery() { return '?from=diagnose' + (subject !== 'math' ? '&subject=' + subject : ''); }
   function childBar(mode) {
-    if (demo || mode !== 'result') return null;
+    if (demo || mode !== 'result' || sessionMeta.practice) return null;
     const ownerId = sessionMeta && sessionMeta.progressChildId;
     const owner = ownerId ? CC.get(ownerId) : null;
     const label = ownerId === undefined ? '旧记录（未绑定账号）' : owner ? childLabel(owner) : ownerId ? '原账号档案' : '本机访客';
@@ -442,7 +444,7 @@
       text: '错题本（' + window.CnmWrong.count(ownerId || 'guest') + '）' });
   }
   function noteBlind(sum) {
-    if (demo || !sum || !sum.asked || !window.CnmBlind || (sessionMeta && sessionMeta.level === 'pro')) return;
+    if (demo || D.practice || !sum || !sum.asked || !window.CnmBlind || (sessionMeta && sessionMeta.level === 'pro')) return;
     window.CnmBlind.noteResult({
       subject: subject, key: recordKey(), label: sessionMeta.label, demo: demo,
       weak: sum.weak, shaky: sum.shaky, mastered: sum.mastered,
@@ -458,7 +460,7 @@
     return './?' + q;
   }
   function blindResultCard(sum) {
-    if (sessionMeta && sessionMeta.level === 'pro') return null;
+    if (D.practice || sessionMeta && sessionMeta.level === 'pro') return null;
     if (!(sum.weak || []).length && !(sum.shaky || []).length) return null;
     const hist = '../children/?subject=' + subject + '#weak-points';
     return h('div', { class: 'card no-print', id: 'blind-result' },
@@ -476,9 +478,14 @@
     });
   }
   function save() {
-    if (demo || !session) return;
+    if (demo || D.practice || !session) return;
     const lastAnswer = session.answers[session.answers.length - 1];
     if (lastAnswer) rememberStudyLocation(lastAnswer.id);
+    saveDraft();
+    syncProgress();
+  }
+  function saveDraft() {
+    if (demo || D.practice || !session) return;
     lsSet(sessionKey(), {
       v: 2, mode: session.mode, targets: session.targets, limit: session.limit, confirm: session.confirm,
       order: session.orderKind || undefined, volume: session.volume || undefined,
@@ -486,10 +493,10 @@
       progressChildId: sessionMeta.progressChildId,
       returnTo: safeReturnTo(sessionMeta.returnTo) || undefined,
       label: sessionMeta.label, answers: session.answers,
+      practiceOnly: session.practiceOnly.length ? session.practiceOnly : undefined,
       excluded: sessionMeta.excluded || [],
       seed: session.seed, avoid: session.avoid, savedAt: new Date().toISOString()
     });
-    syncProgress();
   }
 
   function startSession(targets, label, limit, mode, volume) {
@@ -507,9 +514,11 @@
     const screen = mode === 'screen' || mode === 'textbook';
     const st = getSettings();
     session = E.createSession(D.graph, targets, {
+      verifyAnswers: true,
       mode: mode, volume: volume, limit: limit || (screen ? st.screenLimit : st.limit), confirm: st.confirm, seed: newSeed(), avoid: seenList()
     });
     sessionMeta = { label: label, excluded: [], progressChildId: cur ? cur.id : null, returnTo: returnToParam || '', level: sessionLevel === 'pro' ? 'pro' : undefined };
+    if (D.practice) { sessionMeta.practice = true; delete sessionMeta.progressChildId; }
     sessionMeta.returnTo = returnPath();
     resetUi();
     save();
@@ -518,6 +527,7 @@
 
   function restoreSession(saved) {
     try {
+      if (D.practice) return false;
       if ((saved.level === 'pro') !== (D.level === 'pro')) return false;
       if (saved.level !== undefined && saved.level !== 'normal' && saved.level !== 'pro') return false;
       if (saved.level === 'pro') {
@@ -533,8 +543,10 @@
         ? window.StemCompat.restoreParts(saved)
         : { answers: saved.answers, excluded: [], avoid: saved.avoid || [] };
       session = E.replay(D.graph, saved.targets, parts.answers, {
+        verifyAnswers: true, practiceOnly: saved.practiceOnly,
         mode: saved.mode, order: saved.order, volume: saved.volume, limit: saved.limit,
-        confirm: E.clampConfirm(confirmParam == null ? saved.confirm : confirmParam),
+        // 刷新或续答不能把一轮已开始的四题检测改成两题通过。
+        confirm: E.clampConfirm(saved.confirm == null ? confirmParam : saved.confirm),
         seed: saved.seed, avoid: parts.avoid
       });
       sessionMeta = {
@@ -589,7 +601,7 @@
     resultPanelState = { analysis: false, log: false, more: false };
     session = null; demo = null;
     returnToParam = null;
-    lsDel(sessionKey());
+    if (!D.practice) lsDel(sessionKey());
     history.replaceState(null, '', location.pathname + (subject !== 'math' ? '?subject=' + subject : ''));
     render();
   }
@@ -628,6 +640,7 @@
 
   function rebuild(answers, limit) {
     session = E.replay(D.graph, session.targets, answers, {
+      verifyAnswers: session.verifyAnswers, practiceOnly: session.practiceOnly,
       mode: session.mode, order: session.orderKind, volume: session.volume,
       limit: limit == null ? session.limit : limit, confirm: session.confirm,
       seed: session.seed, avoid: session.avoid
@@ -748,7 +761,7 @@
       h('label', null, '一口气挑战每轮题量上限（' + SCREEN_MIN + '–' + SCREEN_MAX + '）', screenLimitInput),
       h('label', null, '每知识点确认题数', confirmSelect),
       h('span', { class: 'muted small' }, '挑战达到本轮题量上限后，可继续下一轮，从当前知识点接着完成所选范围。'));
-    const confirmHelp = '同一知识点连续答对 ' + st.confirm + ' 题才算掌握；题库不足时以实际题数为准。中途答错会追加确认题，确认答对为不稳，再次答错为薄弱。';
+    const confirmHelp = '每个知识点需 ' + st.confirm + ' 题首次作答全对才能通过，题库不足时按实际题数计算。答错或跳过后仍可练习，重新挑战可再争取通关。';
     const setup = h('details', { class: 'card testing-settings', id: 'testing-settings', open: settingsOpen },
       h('summary', { text: '每次检测题目数量修改' }),
       h('div', { class: 'testing-settings-body' },
@@ -1037,11 +1050,25 @@
     return session.targets.indexOf(id) >= 0 ? '这是你选择的目标知识点，先从它开始测（连续答对 ' + need + ' 题才算掌握）。' : '检查目标的先修知识点。';
   }
 
+  // 反馈页已经可以看到解析。即使没有点“下一题”就刷新，也要保留本轮首次作答的资格判定。
+  function rememberMiss(id) {
+    if (!session.verifyAnswers || session.practiceOnly.includes(id)) return;
+    session = E.markPractice(session, id);
+    saveDraft();
+  }
+
   function judgeAndGo(item) {
     const q = item.question;
     const val = ui.answer.trim();
     if (!val) { const el = document.getElementById('ans'); if (el) el.focus(); return; }
     const r = E.judgeQuestion(q, val);
+    if (q.type === 'numeric' && r.verdict === 'manual') {
+      const input = document.getElementById('ans');
+      input.setCustomValidity('请按题意填写数值，例如 0.5 或 1/2。多个数值用逗号隔开。');
+      input.reportValidity();
+      return;
+    }
+    if (r.verdict !== 'correct') rememberMiss(item.topicId);
     ui.verdict = r;
     ui.phase = r.verdict === 'manual' ? 'self' : 'auto';
     renderQuestion(item);
@@ -1093,7 +1120,7 @@
   function questionProgress(item) {
     // limit 是本轮安全上限；按当前路线继续答对，才能估计实际会出的题数。
     // 引擎返回新会话，预览不保存答案、消耗题目或改动真实会话。
-    let projected = session;
+    let projected = Object.assign({}, session, { verifyAnswers: false });
     let steps = 0;
     const result = ui.phase === 'auto' && ui.verdict
       ? ui.verdict.verdict === 'correct' ? 'correct' : 'wrong'
@@ -1185,14 +1212,14 @@
         response.append(h('input', {
           type: 'text', class: 'ans-input', id: 'ans', autocomplete: 'off', placeholder: '在这里输入答案', value: ui.answer,
           'aria-label': '你的答案',
-          oninput: function (e) { ui.answer = e.target.value; },
+          oninput: function (e) { ui.answer = e.target.value; e.target.setCustomValidity(''); },
           onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) judgeAndGo(item); }
         }));
       }
       append(actions, [
         q.type === 'self' ? null : h('button', { class: 'primary', id: 'btn-submit', onclick: function () { judgeAndGo(item); } }, '提交答案'),
-        q.type === 'self' ? h('button', { id: 'btn-peek', class: 'primary', onclick: function () { ui.phase = 'self'; ui.verdict = null; renderQuestion(item); } }, '查看答案并自评') : null,
-        h('button', { id: 'btn-skip', onclick: function () { ui.phase = 'skip'; renderQuestion(item); } }, '不会')]);
+        q.type === 'self' ? h('button', { id: 'btn-peek', class: 'primary', onclick: function () { rememberMiss(id); ui.phase = 'self'; ui.verdict = null; renderQuestion(item); } }, '查看答案并自评') : null,
+        h('button', { id: 'btn-skip', onclick: function () { rememberMiss(id); ui.phase = 'skip'; renderQuestion(item); } }, '不会')]);
     } else if (ui.phase === 'auto') {
       const ok = ui.verdict.verdict === 'correct';
       response.append(
@@ -1215,9 +1242,24 @@
         h('button', { class: 'bad', id: 'btn-wrong', onclick: function () { commit('wrong'); } }, '没有做对'),
         h('button', { id: 'btn-skip2', onclick: function () { commit('skip'); } }, '不会'));
     }
+    if (D.practice || (ui.phase !== 'ask' && session.practiceOnly.includes(id))) {
+      response.append(h('p', { class: 'muted small practice-note' }, D.practice
+        ? '题库暂未加载，样题仅供练习，不影响学习记录。'
+        : '本轮该知识点仅作练习，重新挑战时全部答对即可通过。'));
+    }
     card.append(h('div', { class: 'question-content' }, stem, response), actions);
     const page = h('div', { class: 'testing-page' }, card);
+    // 同一个进度条在答题/反馈间被替换，从上一帧的实际比例补间，避免每题从零开始。
+    const previous = document.querySelector && document.querySelector('.question-card .progress > i');
     show(page, !isNewQuestion);
+    const meter = card.querySelector('.progress > i');
+    if (previous && meter && meter.animate && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const from = parseFloat(previous.style.width);
+      if (Number.isFinite(from) && progress.percent && from !== progress.percent) {
+        meter.animate({ transform: ['scaleX(' + from / progress.percent + ')', 'scaleX(1)'] },
+          { duration: 300, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      }
+    }
     // 手机不主动聚焦输入框，避免进题时弹出键盘并挤走题干。
     const inp = document.getElementById('ans');
     const finePointer = window.matchMedia && window.matchMedia('(pointer: fine) and (min-width: 701px)').matches;
@@ -1396,6 +1438,8 @@
   }
 
   function compactConclusion(sum) {
+    if (D.practice) return { title: sessionMeta.label, label: '练习结束', tone: 'pending',
+      note: '样题不计通关。请在题库加载后重新挑战。' };
     if (session.mode === 'textbook') {
       const scope = textbookScopeLabel();
       const passed = session.targets.filter(function (id) {
@@ -1419,7 +1463,7 @@
     if (session.targets.length === 1) {
       const id = session.targets[0];
       const status = E.statusOf(session, id);
-      const passed = status === 'mastered';
+      const passed = status === 'mastered' && session.status[id].src === 'direct';
       const failed = status === 'weak' || status === 'shaky';
       const expert = sessionMeta && sessionMeta.level === 'pro';
       return {
@@ -1427,10 +1471,9 @@
         label: passed ? (expert ? '⭐ 专家通过' : '✓ 通过') : failed ? '× 未通过' : '尚未完成',
         tone: passed ? 'passed' : failed ? 'failed' : 'pending',
         note: expert && passed ? '已获得专家标记。首次通过额外获得 1⭐，重复通过不重复计分。'
-          : expert && failed ? '本次专家挑战未通过，普通检测的通关记录仍然保留。'
+          : expert && failed ? '普通检测的通关记录已保留。重新挑战时全部答对即可通过专家模式。'
           : passed ? '这个知识点已通过，可以继续学习其他知识点。'
-          : status === 'shaky' ? '这个知识点还不够稳定，建议再巩固一次。'
-          : failed ? '这个知识点还需要巩固，可以返回图谱继续学习。'
+          : failed ? '可以先看解析，再从图谱重新挑战。每道题首次作答都正确即可通过。'
           : '本轮尚未完成这个知识点的检测，可在「更多操作」中继续。'
       };
     }
@@ -1702,7 +1745,7 @@
     });
     return h('div', { class: 'card', id: 'log' },
       h('h2', { text: '答题记录（可更正）' }),
-      h('p', { class: 'muted small' }, '自动判题可能判错。在这里改某一题的结果会重新计算整份检测（后续是否还需要追问也会随之变化）。'),
+      h('p', { class: 'muted small' }, '更正会重新计算检测结果。通关按每题首次作答判定，改判或重答不能补发星星。'),
       session.answers.length ? h('table', { class: 'log' },
         h('thead', null, h('tr', null, h('th', { text: '#' }), h('th', { text: '知识点 / 题目' }), h('th', { text: '你的答案' }), h('th', { text: '结果' }), h('th', { text: '参考答案' }))),
         h('tbody', null, rows)) : h('p', { class: 'muted', text: '还没有答题。' }));
@@ -2220,7 +2263,7 @@
       const same = saved && JSON.stringify(saved.targets) === JSON.stringify(Array.from(new Set(resolved.ids))) &&
         (saved.mode || 'target') === (resolved.mode || 'target') && (seedParam == null || saved.seed === seedParam) &&
         (saved.level === 'pro' ? 'pro' : 'normal') === sessionLevel &&
-        (sessionLevel !== 'pro' || saved.progressChildId === (cur ? cur.id : null));
+        saved.progressChildId === (cur ? cur.id : null);
       if (same && restoreSession(saved) && (!retryCompleted || E.nextItem(D.graph, session))) { render(); return; }
       startSession(resolved.ids, resolved.label, limit, resolved.mode, resolved.volume);
       return;

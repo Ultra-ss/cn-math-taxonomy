@@ -113,14 +113,21 @@
     var normalStatuses = level === 'pro' ? statuses(payload.childId, payload.subject) : null;
     var index = runs.findIndex(function (run) { return run.key === payload.key && run.subject === payload.subject && levelOf(run.level) === level; });
     var old = index >= 0 ? runs[index] : null;
-    var answered = new Set(payload.session.answers.filter(function (answer) {
-      return answer && subjectOf(answer.id) === payload.subject && ['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0;
-    }).map(function (answer) { return answer.id; }));
+    var answered = new Set(), seen = new Set();
+    var missed = new Set(Array.isArray(payload.session.practiceOnly) ? payload.session.practiceOnly : []);
+    payload.session.answers.forEach(function (answer) {
+      if (!answer || subjectOf(answer.id) !== payload.subject) return;
+      if (answer.result !== 'correct' || !answer.qid || seen.has(answer.qid)) missed.add(answer.id);
+      if (['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0) answered.add(answer.id);
+      seen.add(answer.qid);
+    });
     var states = {};
     Object.keys(payload.session.status).forEach(function (id) {
       var state = payload.session.status[id];
       if (subjectOf(id) !== payload.subject || !answered.has(id) || !state || state.src !== 'direct' ||
           ['mastered', 'weak', 'shaky'].indexOf(state.s) < 0) return;
+      // 即使传入的结论与作答矛盾，也不写入通关标记或星星。
+      if (state.s === 'mastered' && missed.has(id)) return;
       var previous = old && old.states[id];
       var signature = answerSignature(payload.session.answers, id);
       var unchanged = previous && previous.status === state.s && (!previous.signature || previous.signature === signature);

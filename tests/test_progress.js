@@ -81,6 +81,74 @@ test('重测中的未知状态保留先前有效结果；完成后取新结论',
   assert.equal(api.statuses('child-a','science').cns_a.mark,'×');
 });
 
+test('普通与专家都复核本轮原始作答，改判、错后重答及撤销不会补星，另开一轮仍可通过', () => {
+  const { api } = load();
+  const id = 'cnp_a', opts = { confirm: 2, verifyAnswers: true };
+  for (const level of ['normal', 'pro']) {
+    const extra = { subject: 'physics', level };
+    const expected = level === 'pro' ? 1 : 0;
+    const begin = () => Engine.createSession(graph, [id], opts);
+    const correct = s => Engine.applyAnswer(graph, s, id, 'correct', {text:'A'});
+    const pass = correct(correct(begin()));
+    const missed = Engine.markPractice(begin(), id);
+    const failed = [
+      correct(Engine.applyAnswer(graph,begin(),id,'correct',{text:'B'})),
+      correct(correct(missed)),
+      Engine.replay(graph,[id],pass.answers,{...opts,practiceOnly:missed.practiceOnly}),
+      Engine.replay(graph,[id],[pass.answers[0],pass.answers[0]],opts),
+      Engine.replay(graph,[id],pass.answers.map(a=>({...a,text:''})),opts),
+      Engine.replay(graph,[id],pass.answers.map(a=>({...a,text:'B'})),opts)
+    ];
+    failed.forEach((session,i)=>{
+      assert.equal(Engine.statusOf(session,id),'shaky');
+      record(api,level+'-corrected-'+i,session,t1,extra);
+      assert.equal(api.statuses('child-a','physics',level)[id].mark,'×');
+      assert.equal(api.achievements('child-a').total,expected);
+    });
+    record(api,level+'-pass',pass,t2,extra);
+    record(api,level+'-repeat',pass,t3,extra);
+    assert.equal(api.statuses('child-a','physics',level)[id].mark,'✓');
+    assert.equal(api.achievements('child-a').total,expected+1);
+  }
+});
+
+test('单元和整册按知识点独立判定，跳过后改对的知识点不算通过，不影响其他点', () => {
+  const { api } = load();
+  const ids = ['cns_a','cns_b'], opts = { mode:'textbook', confirm:2, verifyAnswers:true };
+  let s = Engine.createSession(graph,ids,opts);
+  s = Engine.applyAnswer(graph,s,ids[0],'skip');
+  const corrected = s.answers.map(a=>({...a,result:'correct',text:'A'}));
+  s = Engine.replay(graph,ids,corrected,{...opts,practiceOnly:s.practiceOnly});
+  let next;
+  while ((next = Engine.nextItem(graph,s))) {
+    s = Engine.applyAnswer(graph,s,next.topicId,'correct',{text:'A'});
+  }
+  record(api,'chapter',s);
+  assert.equal(api.statuses('child-a','science').cns_a.mark,'×');
+  assert.equal(api.statuses('child-a','science').cns_b.mark,'✓');
+  assert.equal(api.achievements('child-a').total,1);
+});
+
+test('进度写入拒绝与通关结论矛盾的原始错题、跳过、重复题和练习标记', () => {
+  const { api } = load();
+  const s=run('cns_a',['correct','correct','correct']);
+  for (const result of ['wrong','skip']) {
+    record(api,result,{...s,answers:s.answers.map((a,i)=>i?a:{...a,result})});
+  }
+  record(api,'duplicate',{...s,answers:[s.answers[0],s.answers[0],s.answers[1]]});
+  record(api,'practice',{...s,practiceOnly:['cns_a']});
+  assert.equal(api.achievements('child-a').total,0);
+  assert.deepStrictEqual(Object.keys(api.statuses('child-a','science')),[]);
+});
+
+test('题库缺失时单道兼容样题仅作练习，不能替代正式检测', () => {
+  const fallback = Engine.buildGraph([{...topics[0],diagnostic_question:{question:'算式',answer:'1'}}],[],[]);
+  const s=Engine.createSession(fallback,['cns_a'],{verifyAnswers:true});
+  assert.equal(fallback.hasBank,false);
+  const finished=Engine.applyAnswer(fallback,s,'cns_a','correct',{text:'1'});
+  assert.equal(Engine.statusOf(finished,'cns_a'),'shaky');
+});
+
 test('同次检测撤销已结束结论时回落前次有效结果；全新点撤销后标记消失', () => {
   const { api } = load();
   record(api,'old',run('cns_a',['correct','correct','correct']));
