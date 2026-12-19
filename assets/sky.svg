@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="veil" x2="0" y2="1">
+      <stop stop-color="#9ba9fa" stop-opacity=".34"/><stop offset="1" stop-color="#bc9def" stop-opacity=".04"/>
+    </linearGradient>
+    <linearGradient id="streak"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <path id="star" d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11"/>
+    <g id="cluster">
+      <path d="m-10 38 61 50 65-30 35 68 80-11m-115-57 32-49" stroke="#9899e6" stroke-width="1.2" fill="none"/>
+      <g fill="#fbfcff" stroke="#9f9fea" stroke-width="2">
+        <circle cx="51" cy="88" r="5"/><circle cx="116" cy="58" r="3"/>
+        <circle cx="151" cy="126" r="4"/><circle cx="231" cy="115" r="5"/><circle cx="148" cy="9" r="3"/>
+      </g>
+    </g>
+    <pattern id="dust" width="365" height="303" patternUnits="userSpaceOnUse">
+      <g fill="#fff">
+        <circle r="2.4" cx="57" cy="132"/><circle r="1.6" cx="110" cy="199"/><circle r="3.2" cx="125" cy="155"/>
+        <circle r="1.6" cx="17" cy="30"/><circle r="1.4" cx="312" cy="173"/><circle r="1.5" cx="81" cy="120"/>
+        <circle r="1.4" cx="189" cy="21"/><circle r="2" cx="234" cy="79"/><circle r="2.5" cx="259" cy="267"/>
+        <use href="#star" transform="translate(294 145) scale(.57)"/><use href="#star" transform="translate(39 210) scale(.8)"/>
+      </g>
+      <g fill="#9890dc"><circle r="2" cx="250" cy="100"/><circle r="1.5" cx="20" cy="167"/><circle r="1.6" cx="83" cy="236"/></g>
+    </pattern>
+  </defs>
+  <path d="M0 488Q300 632 870 714T1440 354V900H0Z" fill="url(#veil)"/>
+  <path d="M0 560Q490 996 1440 535V900H0Z" fill="url(#veil)"/>
+  <g fill="none" stroke="#fff" opacity=".68">
+    <path d="M-70 363Q770 1110 1510 419M-30 474Q740 1110 1470 514M-20 612Q770 976 1460 460"/>
+    <ellipse cx="695" cy="512" rx="804" ry="366" transform="rotate(-18 695 512)" stroke-dasharray="4 8"/>
+  </g>
+  <path fill="url(#dust)" d="M0 0h1440v900H0z"/>
+  <use href="#cluster" x="-9" y="238"/>
+  <use href="#cluster" transform="translate(1440 91) scale(-1 1)"/>
+  <use href="#cluster" transform="translate(1375 800) rotate(196)"/>
+  <g fill="#ffe19c"><use href="#star" x="107" y="193"/><use href="#star" x="1224" y="141"/><use href="#star" x="1366" y="406"/></g>
+  <g fill="#a59ce7"><use href="#star" x="1345" y="560"/><use href="#star" x="50" y="447"/></g>
+  <path d="m1230 300 173-85-164 84zm-837-224L533 9 404 76Z" fill="url(#streak)"/>
+</svg>

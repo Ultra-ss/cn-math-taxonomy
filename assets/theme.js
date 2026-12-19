@@ -68,13 +68,35 @@
       apply(theme, true);
       return true;
     }
+    // 只在手动切换时从按钮位置展开。首次加载、跨窗口同步与减少动态模式立即更新。
+    var reveal = null;
+    function choose(button, choice) {
+      if (choice === current && !reveal) { set(choice); return; }
+      if (reveal) { reveal.skipTransition(); reveal = null; }
+      if (!doc.startViewTransition || !win.matchMedia || !win.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        set(choice); return;
+      }
+      var bounds = button.getBoundingClientRect();
+      html.style.setProperty('--reveal-x', bounds.left + bounds.width / 2 + 'px');
+      html.style.setProperty('--reveal-y', bounds.top + bounds.height / 2 + 'px');
+      html.classList.add('theme-reveal');
+      var transition = doc.startViewTransition(function () { if (transition === reveal) set(choice); });
+      reveal = transition;
+      transition.finished.finally(function () {
+        if (transition !== reveal) return;
+        html.classList.remove('theme-reveal');
+        html.style.removeProperty('--reveal-x');
+        html.style.removeProperty('--reveal-y');
+        reveal = null;
+      });
+    }
     function bind() {
       if (destroyed) return;
       Array.prototype.forEach.call(controls(), function (button) {
         var choice = button.getAttribute('data-theme-choice');
         if (!valid(choice) || bound.indexOf(button) >= 0) return;
         bound.push(button);
-        on(button, 'click', function () { set(choice); });
+        on(button, 'click', function () { choose(button, choice); });
       });
       sync();
     }

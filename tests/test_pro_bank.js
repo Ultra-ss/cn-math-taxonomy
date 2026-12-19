@@ -70,7 +70,7 @@ for (const topic of supported) {
       assert.equal(E.judgeQuestion(q,distractor.key).verdict,'wrong',q.id+' 干扰选项不能判对');
     }
   }
-  let run=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-pass'});
+  let run=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-pass',verifyAnswers:true});
   while(E.nextItem(graph,run)) {
     const item=E.nextItem(graph,run);
     assert.equal(item.topicId,topic.id); assert.ok(questions.some(q=>q.id===item.question.id));
@@ -81,7 +81,7 @@ for (const topic of supported) {
   assert.equal(E.statusOf(run,topic.id),'mastered');
   assert.deepEqual(Object.keys(run.status),[topic.id]);
   assert.ok(Pro.validAnswers(graph,{targets:[topic.id],answers:run.answers}));
-  const replay=E.replay(graph,[topic.id],run.answers,{mode:'target',confirm:4,seed:run.seed});
+  const replay=E.replay(graph,[topic.id],run.answers,{mode:'target',confirm:4,seed:run.seed,verifyAnswers:true});
   assert.equal(E.statusOf(replay,topic.id),'mastered');
   assert.deepEqual(replay.answers.map(a=>a.qid),run.answers.map(a=>a.qid));
   let failed=E.createSession(graph,[topic.id],{mode:'target',confirm:4,seed:'all-stage-pro-fail'});

@@ -166,3 +166,25 @@
 }
 @media (prefers-reduced-motion: reduce) { .avatar-reveal[open] { animation: none; } }
 @media print { .avatar-center { display: none; } }
+
+@media screen {
+  .avatar-center {
+    background: radial-gradient(ellipse at 4% 0%, var(--brand-soft), transparent 55%),
+      radial-gradient(ellipse at 100% 15%, var(--blue-soft), transparent 60%), var(--bg-elev);
+  }
+  .avatar-overview .avatar-wallet {
+    background: radial-gradient(ellipse at top right, var(--bg-elev), transparent 90%), var(--yellow-soft);
+    border-color: color-mix(in srgb,var(--node-senior) 50%,var(--bg-elev));
+  }
+  .avatar-overview .avatar-wallet strong { color: var(--yellow); }
+  .avatar-owned-list .avatar-owned-item.is-equipped { background: linear-gradient(150deg,var(--bg-elev),var(--brand-soft)); }
+  .avatar-owned-list .avatar-owned-item.is-equipped .avatar-owned-state { color: var(--brand-strong); }
+  .avatar-share-button { background: var(--brand-gradient); color: var(--on-brand); border-color: transparent; }
+  .avatar-share-button:hover { background: var(--brand); }
+  .avatar-portrait { box-shadow: 0 6px 16px #4c428527, 0 0 0 4px color-mix(in srgb, var(--bg-elev) 55%, transparent); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .avatar-portrait { transition: transform .38s cubic-bezier(.2,.75,.28,1.4); }
+  .avatar-portrait:hover { transform: rotate(0) scale(1.035); }
+  .avatar-collection-panel .avatar-board-wrap { animation: surface-enter .3s ease-out; }
+}

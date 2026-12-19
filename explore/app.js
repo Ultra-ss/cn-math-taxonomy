@@ -61,6 +61,8 @@
   var graphMotion = null;
   var graphHalo = null;
   var graphCamera = null;
+  var routeTrail = null;
+  var tracingFocus = false;
   var pendingCameraTransition = null;
   var graphStyleContext = null;
   var graphSprings = null;
@@ -420,7 +422,11 @@
   }
   function testBadge(passed, color, ink) {
     var path = passed === 'expert' ? 'm11 3 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L3.2 8.7l5.4-.8Z' : passed ? 'm6 11 3 3 7-7' : 'm7 7 8 8m0-8-8 8';
-    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="' + color + '" stroke="' + ink + '" stroke-width="2"/><path d="' + path + '" fill="none" stroke="' + ink + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+    var star = passed === 'expert';
+    return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">' +
+      '<circle cx="11" cy="11" r="10" fill="' + color + '" stroke="' + ink + '" stroke-width="2"/>' +
+      '<path d="' + path + '" fill="' + (star ? ink : 'none') + '" stroke="' + ink +
+      '" stroke-width="' + (star ? 0.65 : 2.5) + '" stroke-linecap="round" stroke-linejoin="round"/></svg>');
   }
   function expertGlowStyle(colors, width, height, badge) {
     var halo = typeof window !== 'undefined' && window.CnmGraphHalo
@@ -451,9 +457,11 @@
       text: cssVar('--node-text'),
       edge: cssVar('--edge'),
       edgeSoft: cssVar('--edge-soft'),
+      edgeFocus: cssVar('--edge-focus') || cssVar('--node-current-border'),
+      edgeTrace: cssVar('--edge-trace') || cssVar('--node-junior'),
       passedBadge: testBadge(true, cssVar('--ok'), cssVar('--on-ok')),
       failedBadge: testBadge(false, cssVar('--bad'), cssVar('--on-bad')),
-      expertBadge: testBadge('expert', cssVar('--node-senior-bg'), cssVar('--node-senior'))
+      expertBadge: testBadge('expert', '#473467', '#ffda67')
     };
   }
 
@@ -567,14 +575,11 @@
     if (graphSprings) graphSprings.stop();
     if (graphMotion) graphMotion.stop();
     cy.resize();
-    var many = cy.nodes().length > 80;
-    if (many) cy.minZoom(0.5);
-    cy.fit(undefined, 36);
-    if (many && cy.zoom() < 0.5) {
-      cy.zoom(0.5);
-      cy.center();
-    }
+    if (cy.nodes().length > 80) cy.minZoom(0.5);
+    var target = cy.getFitViewport(undefined, 36);
     if (graphMotion) graphMotion.start(cy);
+    if (target && graphCamera) graphCamera.move(target, 340);
+    else cy.fit(undefined, 36);
   }
 
   function closeDrawerIfMobile() {
@@ -609,6 +614,7 @@
     return camera;
   }
   function queueViewportSave() {
+    if (graphCamera && graphCamera.active()) return; // 运镜完成或被接管时统一保存。
     var camera = captureViewport();
     if (!camera) return;
     liveCamera = { context: renderedCameraContext, camera: camera };
@@ -1058,9 +1064,18 @@
 
   function clipLabel(name) {
     var chars = Array.from(name || '');
+    // 两行均衡换行，尽量保留知识点的全名，避开第二行行首的标点。
     var limit = labelLimit();
     if (chars.length <= limit) return name || '';
-    return chars.slice(0, limit - 1).join('') + '…';
+    if (chars.length > limit * 2) chars = chars.slice(0, limit * 2 - 1).concat('…');
+    var split = Math.ceil(chars.length / 2);
+    // 优先在短语分界处换行，例如“电磁铁 / 电磁继电器”。
+    var boundary = chars.findIndex(function (c, i) {
+      return i <= limit && chars.length - i <= limit && Math.abs(i - split) <= 2 && /[ 「“]/.test(c);
+    });
+    if (boundary > 0) split = boundary;
+    else if (split < limit && /[、。？！：，）」”]/.test(chars[split])) split++;
+    return chars.slice(0, split).join('').trim() + '\n' + chars.slice(split).join('').trim();
   }
 
   function hideTip() {
@@ -1115,7 +1130,7 @@
         target: target,
         color: soft ? colors.edgeSoft : colors.edge
       },
-      classes: soft ? 'soft' : 'hard'
+      classes: (soft ? 'soft' : 'hard') + (source === selected || target === selected ? ' route' : '')
     };
   }
 
@@ -1215,17 +1230,17 @@
   }
 
   function graphStyles(colors, narrow, dense) {
-    var textMax = narrow ? 116 : 140, boxW = narrow ? 132 : 156;
+    var textMax = narrow ? 123 : 148, boxW = narrow ? 132 : 156;
     return [
       { selector: 'node', style: {
-        label: 'data(label)', 'text-wrap': 'ellipsis', 'text-max-width': textMax + 'px',
-        'text-overflow-wrap': 'anywhere',
+        label: 'data(label)', 'text-wrap': 'wrap', 'text-max-width': textMax + 'px', 'line-height': 1.06,
         'text-valign': 'center', 'text-halign': 'center',
-        'font-size': 14, 'font-weight': 400, 'font-family': FONT, color: 'data(color)',
+        'font-size': 15, 'font-weight': 400, 'font-family': FONT, color: 'data(color)',
         'background-color': 'data(bg)', 'border-width': 3, 'border-color': 'data(border)',
         shape: 'round-rectangle', width: boxW, height: 40, padding: 0, 'corner-radius': 12
       } },
-      { selector: 'node.current', style: { width: boxW * 1.05, height: 42, 'border-width': 4, 'z-index': 10 } },
+      { selector: 'node.current', style: { width: boxW * 1.05, height: 42, 'border-width': 4, 'z-index': 10,
+        'outline-color': colors.currentBorder, 'outline-width': 1.5, 'outline-opacity': 0.6, 'outline-offset': 3.5 } },
       { selector: 'node:active', style: { 'overlay-opacity': 0 } },
       { selector: 'node.test-passed, node.test-failed, node.test-expert', style: {
         'background-width': 22, 'background-height': 22, 'background-fit': 'none',
@@ -1240,10 +1255,17 @@
       { selector: 'node.test-expert.current', style: expertGlowStyle(colors, boxW * 1.05, 42, colors.expertBadge) },
       { selector: 'edge', style: {
         width: 1.6, 'line-color': 'data(color)', 'target-arrow-color': 'data(color)',
-        'target-arrow-shape': 'triangle', 'curve-style': dense ? 'straight' : 'bezier',
-        'arrow-scale': 0.8, 'line-style': 'solid'
+        'target-arrow-shape': 'triangle-backcurve', 'curve-style': dense ? 'straight' : 'bezier',
+        'arrow-scale': 0.88, 'line-style': 'solid', 'line-cap': 'round', opacity: dense ? 0.54 : 0.72
       } },
-      { selector: 'edge.soft', style: { 'line-style': 'dashed', width: 1.5 } }
+      { selector: 'edge.soft', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 5], width: 1.5 } },
+      { selector: 'edge.route', style: {
+        width: 2.8, 'line-color': colors.edgeFocus || colors.currentBorder,
+        'target-arrow-color': colors.edgeFocus || colors.currentBorder, opacity: 1, 'arrow-scale': 1.06, 'z-index': 2
+      } },
+      { selector: 'edge.route.soft', style: {
+        width: 2.4, 'line-color': colors.edgeTrace || colors.junior, 'target-arrow-color': colors.edgeTrace || colors.junior
+      } }
     ];
   }
 
@@ -1265,12 +1287,71 @@
     });
   }
 
+  function clearRouteTrail() {
+    if (routeTrail) { routeTrail.remove(); routeTrail = null; }
+  }
+
+  function allowGraphEffects() {
+    return !graphMotionPaused && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  // 单次流光沿关联线的箭头方向走。只在视角停稳后取一次端点，不逐帧修改图谱样式。
+  function traceRoutes() {
+    clearRouteTrail();
+    var host = $('cy');
+    if (!allowGraphEffects() || !cy || cy.destroyed() || !host.animate || !graphIsVisible()) return;
+    var focus = cy.getElementById(selected);
+    if (focus.empty()) return;
+    var layer = document.createElement('div');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1';
+    var width = host.clientWidth, height = host.clientHeight;
+    focus.connectedEdges().forEach(function (edge) {
+      if (layer.childElementCount >= 8) return;
+      // 当前图谱每对节点只有一条边，曲线、折线不画直线轨迹。
+      if (edge.isLoop() || edge.parallelEdges().length !== 1) return;
+      var a = edge.renderedSourceEndpoint(), b = edge.renderedTargetEndpoint();
+      if (!a || !b || ![a.x, a.y, b.x, b.y].every(Number.isFinite)) return;
+      var x = b.x - a.x, y = b.y - a.y, length = Math.hypot(x, y);
+      if (length < 25 || length > 600 || Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > width ||
+          Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > height) return;
+      var spark = document.createElement('i'), color = edge.style('line-color');
+      spark.style.cssText = 'position:absolute;left:0;top:-2.5px;width:21px;height:5px;border-radius:99px;' +
+        'transform-origin:0 50%;background:linear-gradient(90deg,transparent,' + color + ' 62%,#fff)';
+      layer.append(spark);
+      function at(t) {
+        return 'translate3d(' + (a.x + t * x) + 'px,' + (a.y + t * y) + 'px,0) rotate(' + Math.atan2(y, x) + 'rad)';
+      }
+      spark.animate({ transform: [at(0), at(1 - 21 / length)], opacity: [0, 1, 1, 0] },
+        { duration: 460, delay: edge.source().id() === selected ? 170 : 0, easing: 'ease-in-out', fill: 'both' });
+    });
+    if (!layer.childElementCount) return;
+    routeTrail = layer;
+    host.append(layer);
+    layer.animate({opacity: [1, 1, 0]}, 640).onfinish = function () {
+      if (routeTrail === layer) clearRouteTrail();
+    };
+  }
+
+  function revealGraph(host) {
+    if (!allowGraphEffects() || !host.animate) return;
+    host.animate({ opacity: [0.12, 1] }, { duration: 260, easing: 'ease-out' });
+  }
+
+  function glideToFocus(destination) {
+    var pan = cy.pan(), distance = Math.hypot(destination.pan.x - pan.x, destination.pan.y - pan.y);
+    if (graphCamera.active()) graphCamera.cancel();
+    tracingFocus = true;
+    graphCamera.move(destination, Math.min(560, 260 + distance * 0.45));
+  }
+
   function mountGraphCamera() {
     if (!window.CnmGraphCamera) return;
     var graph = cy;
     graphCamera = window.CnmGraphCamera.create({ cy: graph, container: $('cy'), duration: 560,
       onStart: function () {
         if (cy !== graph) return;
+        clearRouteTrail();
         if (graphMotion) graphMotion.hold('camera');
         if (graphHalo) graphHalo.hold('camera');
       },
@@ -1279,6 +1360,8 @@
         if (graphMotion) graphMotion.release('camera');
         if (graphHalo) graphHalo.release('camera');
         if (reason !== 'destroy') rememberViewport();
+        if (tracingFocus && reason === 'complete') traceRoutes();
+        tracingFocus = false;
       }
     });
   }
@@ -1324,15 +1407,17 @@
       cy.nodes('.current').forEach(function (node) {
         var tone = node.hasClass('primary') ? { bg: colors.primaryBg, border: colors.primary }
           : node.hasClass('junior') ? { bg: colors.juniorBg, border: colors.junior } : { bg: colors.seniorBg, border: colors.senior };
+        node.connectedEdges().removeClass('route');
         node.removeClass('current'); node.data({ bg: tone.bg, border: tone.border });
       });
       var focus = cy.getElementById(selected);
+      focus.connectedEdges().addClass('route');
       focus.addClass('current'); focus.data({ bg: colors.currentBg, border: colors.currentBorder });
     });
     renderedCameraContext = after;
     renderedExpanded = ancestorsOpen;
     rememberViewport();
-    graphCamera.move(centeredCamera(cy.zoom()));
+    glideToFocus(centeredCamera(cy.zoom()));
     return true;
   }
 
@@ -1347,7 +1432,7 @@
     cy.viewport({ zoom: zoom, pan: { x: $('cy').clientWidth * x - point.x * zoom,
       y: $('cy').clientHeight * y - point.y * zoom } });
     rememberViewport();
-    graphCamera.move(destination);
+    glideToFocus(destination);
   }
 
   function renderGraph(restoreSavedCamera, transition) {
@@ -1357,6 +1442,7 @@
       pendingCameraTransition = transition || null;
       return;
     }
+    clearRouteTrail();
     if (window.CnmGraphLayout) window.CnmGraphLayout.cancel();
     if (graphCamera) { graphCamera.destroy(); graphCamera = null; }
     rememberViewport();
@@ -1385,6 +1471,7 @@
       cyEl.dataset.total = '';
       syncGraphMotionButton();
       emptyEl.hidden = false;
+      $('graph-loading').hidden = true;
       meta.textContent = '';
       updateFold(0, false);
       return;
@@ -1403,12 +1490,14 @@
       });
     }
     var depthLabel = upDepth === 'all' ? '全部祖先' : (upDepth + ' 层');
-    var note = '长名称会省略，悬停或点按可看全名。';
+    var note = '悬停或点按可看全名。';
     if (folded) meta.textContent = '已按年级收起，全部 ' + total + ' 个知识点。向上 ' + depthLabel + '，向下 1 层。' + note;
     else meta.textContent = '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。' + note;
     updateFold(total, folded);
     cyEl.hidden = false;
     emptyEl.hidden = true;
+    $('graph-loading').hidden = false;
+    $('graph-loading').textContent = '正在绘制图谱…';
     cyEl.dataset.ready = '0';
     $('graph-viewport-tools').hidden = true;
     cyEl.dataset.mode = folded ? 'grade' : 'full';
@@ -1462,11 +1551,13 @@
         renderedExpanded = ancestorsOpen;
         if (!reuseScene) {
         cy.on('pan zoom', queueViewportSave);
+        cy.on('viewport grab destroy', clearRouteTrail);
         cy.on('mouseover', 'node', function (event) { if (!graphSprings || !graphSprings.dragging()) showTip(event.target); });
         cy.on('mouseout', 'node', function () { if (!tipFromTap) hideTip(); });
         cy.on('tap', 'node', function (event) {
           if (graphSprings && graphSprings.consumeTap(event)) { explicitNodeSelection = null; tipFromTap = false; hideTip(); return; }
           var id = event.target.id();
+          if (id === selected && !explicitNodeSelection) traceRoutes();
           activateGraphNode(id);
           // 局部图切换会清理旧提示，选中后再显示当前内容。
           tipFromTap = true;
@@ -1507,18 +1598,22 @@
             cy.resize();
             cy.fit(undefined, dense ? 24 : 28);
             var framed = false;
-            if ((heavy || (hasBookScope() && showWholeBook)) && cy.zoom() < 0.65) {
-              cy.zoom(0.75);
-              var focus = cy.getElementById(selected);
-              if (focus && !focus.empty()) cy.center(focus);
+            if ((heavy || (hasBookScope() && showWholeBook)) && cy.zoom() < 0.78) {
+              cy.zoom(narrow ? Math.min(0.88, Math.max(0.8, cyEl.clientWidth / 470)) : 0.86);
               framed = true;
             }
             if (!folded) {
-              meta.textContent = (hasBookScope() && showWholeBook ? (isAllBookScope() ? '全网路图谱 ' : selectedVolumes.length > 1 ? '所选教材全图 ' : '本册全图 ') + total + ' 个知识点、' + edgeCount + ' 条先修。可拖动、缩放查看。' : '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。')
-                + (framed ? '已对准当前知识点，可拖动查看其余节点。' : '')
+              meta.textContent = (hasBookScope() && showWholeBook ? (isAllBookScope() ? '全网路图谱 ' : selectedVolumes.length > 1 ? '所选教材全图 ' : '本册全图 ') + total + ' 个知识点、' + edgeCount + ' 条关联。' : '局部图 ' + total + ' 个知识点、' + edgeCount + ' 条先修。向上 ' + depthLabel + '，向下 1 层。')
+                + (framed ? '可缩放查看。' : '')
                 + note;
             }
             if (savedCamera) applyViewport(savedCamera);
+            else if (framed) {
+              // 说明文字换行后，按最终可用高度居中。
+              cy.resize();
+              var focus = cy.getElementById(selected);
+              if (focus && !focus.empty()) cy.center(focus);
+            }
             var destination = transition ? centeredCamera(cy.zoom()) : null;
             cyEl.dataset.ready = '1';
             if (!transition) rememberViewport();
@@ -1552,7 +1647,9 @@
             }
             if (graphSprings) cy.nodes().not('.grade').grabify();
             mountGraphCamera();
+            revealGraph(cyEl);
             if (transition) startSelectionCamera(transition, destination);
+            else traceRoutes();
             pendingCameraTransition = null;
           };
           if (transition) finishLayout(); else requestAnimationFrame(finishLayout);
@@ -1561,6 +1658,7 @@
       } catch (error) {
         if (error && error.name === 'AbortError') return;
         cyEl.dataset.ready = 'err';
+        $('graph-loading').textContent = '图谱没有加载成功，请刷新后重试。';
         meta.textContent = '图没有画出来：' + (error && error.message ? error.message : error);
       }
     });
@@ -1614,12 +1712,16 @@
 
   function zoomBy(factor) {
     if (!cy) return;
-    if (graphCamera) graphCamera.cancel();
-    var rect = cy.container().getBoundingClientRect();
-    cy.zoom({
-      level: Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor)),
-      renderedPosition: { x: rect.width / 2, y: rect.height / 2 }
-    });
+    var rect = cy.container().getBoundingClientRect(), center = { x: rect.width / 2, y: rect.height / 2 };
+    // 快速连按时累计目标倍率，从当前帧继续，保留正中所见的知识点。
+    var base = graphCamera ? graphCamera.targetZoom() : cy.zoom();
+    var zoom = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), base * factor));
+    if (!graphCamera) { cy.zoom({ level: zoom, renderedPosition: center }); return; }
+    var ratio = zoom / cy.zoom(), pan = cy.pan();
+    graphCamera.move({ zoom: zoom, pan: {
+      x: center.x + (pan.x - center.x) * ratio,
+      y: center.y + (pan.y - center.y) * ratio
+    } }, 210);
   }
 
   var locationOwner = window.CnmLastLocation && window.CnmLastLocation.owner ? window.CnmLastLocation.owner() : 'guest';
@@ -1649,6 +1751,8 @@
       el('h1', { text: '数据没有加载成功' }),
       el('p', { text: message })));
     $('graph-meta').textContent = '';
+    $('cy').dataset.ready = 'err';
+    $('graph-loading').textContent = '无法读取教材数据，请检查网络后刷新。';
   }
 
   function fillMoralityGrades() {
@@ -1764,12 +1868,15 @@
     if (motionToggle) motionToggle.addEventListener('click', function () {
       graphMotionPaused = !graphMotionPaused;
       try { localStorage.setItem(GRAPH_MOTION_PAUSED_KEY, graphMotionPaused ? '1' : '0'); } catch (error) { /* 不影响当前页。 */ }
+      if (graphMotionPaused) clearRouteTrail();
       if (graphMotion) graphMotion.setPaused(graphMotionPaused);
       if (graphHalo) graphHalo.setPaused(graphMotionPaused);
       syncGraphMotionButton();
     });
     var motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (motionPreference.addEventListener) motionPreference.addEventListener('change', syncGraphMotionButton);
+    if (motionPreference.addEventListener) motionPreference.addEventListener('change', function () {
+      clearRouteTrail(); syncGraphMotionButton();
+    });
     syncGraphMotionButton();
     $('mobile-menu-toggle').addEventListener('click', function () {
       var open = !document.querySelector('.site-header').classList.contains('menu-open');

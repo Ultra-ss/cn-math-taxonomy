@@ -53,6 +53,16 @@ test('平移默认保留当前缩放，显式目标缩放遵循实际cy范围',(
   f.api.move({pan:{x:1,y:2},zoom:100});f.run(600);assert.equal(f.cy.zoom(),3);
   f.api.move({pan:{x:1,y:2},zoom:.0001});f.run(600);assert.equal(f.cy.zoom(),.1);f.dispose();
 });
+test('连续缩放使用上一目标，按本次指定的时长收尾，之后恢复默认时长',()=>{
+  const f=fixture(), pan=f.view().pan, first=f.api.targetZoom()*1.25;
+  f.api.move({pan,zoom:first},200);f.tick(0);f.tick(100);
+  near(f.api.targetZoom(),first);near(f.view().zoom,(1.2+first)/2);
+  f.api.move({pan,zoom:f.api.targetZoom()*1.25},220);
+  f.tick(0);f.tick(219);assert.ok(f.api.active());f.tick(1);
+  near(f.view().zoom,first*1.25);assert.ok(!f.api.active());
+  f.api.move({pan,zoom:1});f.tick(0);f.tick(220);assert.ok(f.api.active());f.tick(340);
+  near(f.api.targetZoom(),1);assert.ok(!f.api.active());f.dispose();
+});
 test('快速重选从当前中间视角继续，过期RAF不能覆盖新目标',()=>{
   const f=fixture();f.api.move({pan:{x:537,y:176}});f.tick(0);f.tick(280);const at=f.view();
   const stale=[...f.frames.values()][0];f.api.move({pan:{x:-120,y:360},zoom:.9});assert.deepEqual(f.view(),at);

@@ -49,8 +49,9 @@
       if (!alive()) { destroy(); return; }
       if (doc && doc.hidden) { cancel('hidden'); return; }
       if (move.started === null) move.started = time;
-      var t = Math.min(1, Math.max(0, (time - move.started) / duration));
-      var ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      var t = Math.min(1, Math.max(0, (time - move.started) / move.duration));
+      // 连续加减速，避免中点速度突然变化。
+      var ease = (1 - Math.cos(Math.PI * t)) / 2;
       apply(t === 1 ? move.to : { zoom: move.from.zoom + (move.to.zoom - move.from.zoom) * ease, pan: {
         x: move.from.pan.x + (move.to.pan.x - move.from.pan.x) * ease,
         y: move.from.pan.y + (move.to.pan.y - move.from.pan.y) * ease
@@ -59,7 +60,7 @@
       if (t === 1) finish('complete');
       else frame = request(function (next) { step(next, move); });
     }
-    function move(target) {
+    function move(target, milliseconds) {
       if (!alive() || !target || !target.pan || !finite(target.pan.x) || !finite(target.pan.y) ||
           (target.zoom !== undefined && (!finite(target.zoom) || target.zoom <= 0))) return false;
       cancel();
@@ -67,10 +68,11 @@
       var pan = cy.pan(), zoom = cy.zoom();
       var from = { zoom: zoom, pan: { x: pan.x, y: pan.y } };
       var to = { zoom: clampZoom(target.zoom === undefined ? zoom : target.zoom), pan: { x: target.pan.x, y: target.pan.y } };
-      var active = current = { serial: ++serial, from: from, to: to, started: null };
+      var active = current = { serial: ++serial, from: from, to: to, started: null,
+        duration: finite(milliseconds) ? Math.max(0, milliseconds) : duration };
       state(); notify('onStart', 'move');
       if (current !== active || !alive()) return true;
-      if (!duration || (preference && preference.matches) || (doc && doc.hidden) ||
+      if (!active.duration || (preference && preference.matches) || (doc && doc.hidden) ||
           (Math.hypot(to.pan.x - from.pan.x, to.pan.y - from.pan.y) < 0.05 && Math.abs(to.zoom - from.zoom) < 0.00001)) {
         end(preference && preference.matches ? 'reduce' : 'complete');
       } else frame = request(function (time) { step(time, active); });
@@ -109,7 +111,8 @@
       preference.addListener(changed); cleanups.push(function () { preference.removeListener(changed); });
     }
     state();
-    return { move: move, cancel: cancel, active: function () { return !!current; }, destroy: destroy };
+    return { move: move, cancel: cancel, active: function () { return !!current; },
+      targetZoom: function () { return current ? current.to.zoom : cy.zoom(); }, destroy: destroy };
   }
   return { create: create, DURATION: DURATION };
 });

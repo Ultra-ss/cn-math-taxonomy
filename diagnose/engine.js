@@ -209,6 +209,11 @@
       .sort(function (a, b) { return textbook ? pos[a] - pos[b] : pos[b] - pos[a]; });
     return {
       targets: ts, limit: limit, confirm: confirm, order: sub.nodes, status: {}, stack: stack, answers: [], attempts: {},
+      // 模拟与进度预演只传判定。实际检测还要核对原始答案，练习标记仅在本次会话内保留。
+      verifyAnswers: opts.verifyAnswers === true,
+      practiceOnly: Array.isArray(opts.practiceOnly) ? Array.from(new Set(opts.practiceOnly.filter(function (id) {
+        return typeof id === 'string' && graph.byId[id];
+      }))) : [],
       mode: textbook ? 'textbook' : screen ? 'screen' : 'target', scope: bounded ? ts.slice() : null,
       orderKind: textbook ? 'book' : null, volume: opts.volume || null,
       seed: opts.seed == null ? 'default' : String(opts.seed),
@@ -222,6 +227,7 @@
     return {
       targets: s.targets.slice(), limit: s.limit, confirm: s.confirm, order: s.order, stack: s.stack.slice(),
       status: Object.assign({}, s.status), answers: s.answers.slice(), attempts: attempts,
+      verifyAnswers: s.verifyAnswers, practiceOnly: s.practiceOnly,
       seed: s.seed, avoid: s.avoid, mode: s.mode, scope: s.scope ? s.scope.slice() : null,
       orderKind: s.orderKind || null, volume: s.volume || null
     };
@@ -303,6 +309,12 @@
     return cand[idx];
   }
 
+  // 错后看解析、重答、撤销或人工改判仍可用于练习，不能抹去该点本轮的首次失误。
+  function markPractice(session, id) {
+    if (session.practiceOnly.indexOf(id) >= 0) return session;
+    return Object.assign({}, session, { practiceOnly: session.practiceOnly.concat(id) });
+  }
+
   /**
    * 记录一次作答（针对 nextItem 给出的那道题）。
    *  - 连续答对满 needConfirm 题：该点及其尚未判定的祖先记为掌握（祖先为 inferred；筛查模式只沿 hard 先修推断，soft 不推断）；
@@ -310,12 +322,12 @@
    *  - 中途 wrong/skip：还没有结论，再出一道确认题（没有可出的就直接判薄弱）；
    *  - 确认题 correct：不稳（shaky），不向先修回溯；
    *  - 确认题 wrong/skip：薄弱，并把其先修（hard 先、soft 后）压到出题栈顶。
-   * 直接作答（direct）的判定不会被推断（inferred）覆盖。extra.text 是用户输入的答案（只用于记录）。
+   * 直接作答（direct）的判定不会被推断（inferred）覆盖。extra.text 是用户输入的答案。
    */
   function applyAnswer(graph, session, id, result, extra) {
     if (!RESULTS[result]) throw new Error('作答结果必须是 correct / wrong / skip');
     if (!graph.byId[id]) throw new Error('未知知识点：' + id);
-    const s = cloneSession(session);
+    let s = cloneSession(session);
     if (s.status[id]) { delete s.status[id]; s.attempts[id] = []; } // 对已有结论的点重新作答 = 重新开始
     const prev = s.attempts[id] || [];
     let q;
@@ -328,6 +340,11 @@
     const rec = { id: id, qid: q ? q.id : null, result: result };
     if (extra && extra.text != null && extra.text !== '') rec.text = String(extra.text);
     if (extra && extra.prompt) rec.prompt = String(extra.prompt);
+    if (s.verifyAnswers && (result !== 'correct' || !q || q.type === 'legacy' ||
+        !rec.text || judgeQuestion(q, rec.text).verdict !== 'correct' ||
+        s.answers.some(function (a) { return a.qid === rec.qid; }))) {
+      s = markPractice(s, id);
+    }
     s.answers.push(rec);
     s.attempts[id] = prev.concat([{ qid: rec.qid, result: result }]);
     const attempts = s.attempts[id];
@@ -336,6 +353,10 @@
     const need = needConfirm(graph, s, id);
     if (result === 'correct') {
       if (fails === 0 && corrects >= need) {
+        if (s.practiceOnly.indexOf(id) >= 0) {
+          s.status[id] = { s: 'shaky', src: 'direct' };
+          return s;
+        }
         s.status[id] = { s: 'mastered', src: 'direct' };
         if (s.mode !== 'textbook') {
           (s.mode === 'screen' ? hardAncestorSet(graph, id) : ancestorSet(graph, id)).forEach(function (a) {
@@ -390,6 +411,7 @@
       if (a.text != null && a.text !== '') extra.text = a.text;
       if (a.prompt) extra.prompt = a.prompt;
       if (a.qid) { extra.pin = true; extra.qid = a.qid; }
+      else if (s.verifyAnswers) s = markPractice(s, a.id);
       s = applyAnswer(graph, s, a.id, a.result, extra);
     });
     return s;
@@ -1081,6 +1103,7 @@
     subgraph: subgraph,
     isTestable: isTestable,
     createSession: createSession,
+    markPractice: markPractice,
     applyAnswer: applyAnswer,
     nextQuestion: nextQuestion,
     replay: replay,
