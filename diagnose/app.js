@@ -262,18 +262,20 @@
     o[k] = v;
     lsSet(LS_SETTINGS, o);
   }
-  function seenList() {
-    const v = lsGet(LS_SEEN);
+  function seenList(owner) {
+    const v = lsGet(seenKey(owner));
     if (!Array.isArray(v)) return [];
-    if (!window.StemCompat) return v;
-    return v.filter(function (id) { return !window.StemCompat.isRetiredQid(id); });
+    return v.filter(id => typeof id === 'string' && (!window.StemCompat || !window.StemCompat.isRetiredQid(id)));
+  }
+  function seenKey(owner) {
+    return LS_SEEN + '.' + (owner == null ? 'guest' : 'account.' + owner) + '.' + subject + '.' + sessionLevel;
   }
   function markSeen(qid) {
-    if (!qid || demo || D.practice) return;
-    /* 这两个题号曾是古诗。已看过不能当成看过现在的语气题。 */
+    if (!qid || demo || D.practice || !sessionMeta || sessionMeta.progressChildId === undefined) return;
     if (window.StemCompat && window.StemCompat.isRetiredQid(qid)) return;
-    const v = seenList();
-    if (v.indexOf(qid) < 0) { v.push(qid); lsSet(LS_SEEN, v); }
+    const owner = sessionMeta.progressChildId, previous = seenList(owner);
+    if (previous[previous.length - 1] === qid) return;
+    lsSet(seenKey(owner), previous.filter(id => id !== qid).concat(qid));
   }
   function newSeed() { return seedParam != null ? seedParam : Math.random().toString(36).slice(2, 10); }
   function resetUi() { ui = { key: null, phase: 'ask', answer: '', verdict: null, picked: null }; }
@@ -548,7 +550,33 @@
       label: sessionMeta.label, answers: session.answers,
       practiceOnly: session.practiceOnly.length ? session.practiceOnly : undefined,
       excluded: sessionMeta.excluded || [],
+      alternate: sessionMeta.alternate && sessionMeta.alternate.length ? sessionMeta.alternate : undefined,
       seed: session.seed, avoid: session.avoid, savedAt: new Date().toISOString()
+    });
+  }
+
+  // 仅换卷或恢复平行题进度时加载。网络失败保留原记录，不能静默退回刚做过的原题。
+  function loadAlternate(again) {
+    if (D.loadingAlternate) return;
+    D.loadingAlternate = true;
+    show(h('p', { class: 'loading', role: 'status', text: '正在准备新题…' }));
+    fetch('../data/retakes/' + subject + '.txt').then(function (response) {
+      if (!response.ok) throw new Error('题组加载失败');
+      return response.text();
+    }).then(function (text) {
+      const rows = window.CnmRetakes.parse(text, subject);
+      if (D.topics.some(t => !t.external && !rows.has(t.id))) throw new Error('题组不完整');
+      D.forms.rows = rows;
+    }).then(function () {
+      D.loadingAlternate = false;
+      again();
+    }, function () {
+      D.loadingAlternate = false;
+      show(h('div', { class: 'card' },
+        h('h2', { text: '新题暂时没有加载成功' }),
+        h('p', null, '已保留原来的检测记录，请联网后重试。'),
+        h('button', { class: 'primary', onclick: () => loadAlternate(again) }, '重新加载'),
+        h('a', { class: 'btn', href: returnToParam || returnPath() }, '返回知识图谱')));
     });
   }
 
@@ -566,11 +594,24 @@
     resultPanelState = { analysis: false, log: false, more: false };
     const screen = mode === 'screen' || mode === 'textbook';
     const st = getSettings();
-    session = E.createSession(D.graph, targets, {
+    const owner = cur ? cur.id : null;
+    const seen = seenList(owner);
+    const next = E.createSession(D.graph, targets, {
       verifyAnswers: true,
-      mode: mode, volume: volume, limit: limit || (screen ? st.screenLimit : st.limit), confirm: st.confirm, seed: newSeed(), avoid: seenList()
+      mode: mode, volume: volume, limit: limit || (screen ? st.screenLimit : st.limit), confirm: st.confirm, seed: newSeed(), avoid: seen
     });
-    sessionMeta = { label: label, excluded: [], progressChildId: cur ? cur.id : null, returnTo: returnToParam || '', level: sessionLevel === 'pro' ? 'pro' : undefined };
+    let alternate = [];
+    if (D.forms) {
+      const rows = window.CnmProgress.statuses(owner, subject, sessionLevel);
+      alternate = window.CnmRetakes.plan(next.order, sessionLevel === 'pro', rows, seen);
+      if (alternate.length && !D.forms.rows) {
+        loadAlternate(() => startSession(targets, label, limit, mode, volume));
+        return;
+      }
+      D.graph.bank = window.CnmRetakes.bank(D.forms.base, D.forms.rows, alternate, sessionLevel === 'pro', next.seed);
+    }
+    session = next;
+    sessionMeta = { label: label, excluded: [], alternate: alternate, progressChildId: owner, returnTo: returnToParam || '', level: sessionLevel === 'pro' ? 'pro' : undefined };
     if (D.practice) { sessionMeta.practice = true; delete sessionMeta.progressChildId; }
     sessionMeta.returnTo = returnPath();
     resetUi();
@@ -583,6 +624,11 @@
       if (D.practice) return false;
       if ((saved.level === 'pro') !== (D.level === 'pro')) return false;
       if (saved.level !== undefined && saved.level !== 'normal' && saved.level !== 'pro') return false;
+      const alternate = saved.alternate || [];
+      if (!Array.isArray(alternate) || (alternate.length && (!D.forms || new Set(alternate).size !== alternate.length))) return false;
+      if (D.forms) {
+        D.graph.bank = window.CnmRetakes.bank(D.forms.base, D.forms.rows, alternate, saved.level === 'pro', saved.seed);
+      }
       if (saved.level === 'pro') {
         if (!Object.prototype.hasOwnProperty.call(saved, 'progressChildId') || saved.mode && saved.mode !== 'target' ||
             saved.subject !== undefined && saved.subject !== subject || saved.progressChildId !== null &&
@@ -604,7 +650,7 @@
       });
       sessionMeta = {
         label: saved.label || saved.targets.map(nameOf).join('、'),
-        excluded: parts.excluded || [],
+        excluded: parts.excluded || [], alternate: alternate,
         progressChildId: Object.prototype.hasOwnProperty.call(saved, 'progressChildId') ? saved.progressChildId : undefined,
         returnTo: returnToParam == null ? safeReturnTo(saved.returnTo) : returnToParam
       };
@@ -1107,6 +1153,10 @@
   // 反馈页已经可以看到解析。即使没有点“下一题”就刷新，也要保留本轮首次作答的资格判定。
   function rememberMiss(id) {
     if (!session.verifyAnswers || session.practiceOnly.includes(id)) return;
+    if (D.forms) {
+      const current = E.nextItem(D.graph, session);
+      if (current && current.topicId === id) markSeen(current.question.id);
+    }
     session = E.markPractice(session, id);
     saveDraft();
   }
@@ -2284,7 +2334,21 @@
         h('p', null, '请在项目根目录运行 ', h('code', { text: 'python3 -m http.server 8000' }), '，再访问 http://localhost:8000/diagnose/ （不能直接用 file:// 打开）。')));
       return;
     }
-    const retryCompleted = consumeRetry(params);
+    if (!D.practice && !params.get('demo')) {
+      if (!window.CnmRetakes || !window.CnmProgress) {
+        showProError('检测组件尚未加载，请刷新页面后再试。');
+        return;
+      }
+      D.forms = { base: D.graph.bank, rows: null };
+    }
+    openSession(params, consumeRetry(params));
+  }
+
+  function openSession(params, retryCompleted) {
+    // 匹配本轮档案与目标后才加载，切换新教材不受上一轮题库可用性的影响。
+    function needsRows(saved) {
+      return D.forms && !D.forms.rows && saved && Array.isArray(saved.alternate) && saved.alternate.length;
+    }
     if (params.has('confirm')) confirmParam = E.clampConfirm(params.get('confirm'));
     let resolved = null;
     try { resolved = resolveTargets(params); } catch (e) {
@@ -2319,11 +2383,23 @@
         (saved.mode || 'target') === (resolved.mode || 'target') && (seedParam == null || saved.seed === seedParam) &&
         (saved.level === 'pro' ? 'pro' : 'normal') === sessionLevel &&
         saved.progressChildId === (cur ? cur.id : null);
-      if (same && restoreSession(saved) && (!retryCompleted || E.nextItem(D.graph, session))) { render(); return; }
+      if (same && needsRows(saved)) {
+        loadAlternate(() => openSession(params, retryCompleted));
+        return;
+      }
+      if (same && restoreSession(saved)) {
+        const missed = session.targets.some(id => session.practiceOnly.includes(id) ||
+          (session.status[id] && session.status[id].s !== 'mastered'));
+        if (!retryCompleted || (!missed && E.nextItem(D.graph, session))) { render(); return; }
+      }
       startSession(resolved.ids, resolved.label, limit, resolved.mode, resolved.volume);
       return;
     }
     if (params.get('resume') === '1') {
+      if (needsRows(lsGet(sessionKey()))) {
+        loadAlternate(() => openSession(params, retryCompleted));
+        return;
+      }
       const restored = resumeStoredSession();
       if (restored === 'restored') render();
       else {

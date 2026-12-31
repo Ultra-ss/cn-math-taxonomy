@@ -172,6 +172,14 @@
     var r = records();
     delete r[id];
     write(REC_KEY, r);
+    // 换题历史按档案隔离，删除该档案时一并回收。
+    try {
+      ['physics', 'science'].forEach(function (subject) {
+        ['normal', 'pro'].forEach(function (level) {
+          localStorage.removeItem('cnmDiagnose.seen.v1.account.' + id + '.' + subject + '.' + level);
+        });
+      });
+    } catch (e) { /* 存储受限时继续清理其余档案数据。 */ }
     // 不依赖 progress.js 已加载；档案删除后也清理该孩子的图谱进度，访客及其他孩子保留。
     try {
       var rawProgress = localStorage.getItem(PROGRESS_KEY);
@@ -421,9 +429,10 @@
         !topics(session.targets) || !session.targets.length || !natural(session.limit) || session.limit < 1 || session.limit > 1000 ||
         !natural(session.confirm) || session.confirm < 1 || session.confirm > 10 || !shortText(session.seed, 256) ||
         !shortText(session.label) || !validDate(session.savedAt) || !Array.isArray(session.answers) ||
+        (own(session, 'alternate') && !topics(session.alternate)) ||
         (own(session, 'practiceOnly') && !topics(session.practiceOnly)) ||
         (own(session, 'avoid') && (!Array.isArray(session.avoid) || !session.avoid.every(function (qid) {
-          // seenList 是全站共用，科学之后开启物理时自然包含科学题号。
+          // 旧版 seenList 是全站共用，科学之后开启物理时可能包含科学题号。
           // 历史其他学科题号也仅用于排重，不能按本次活动学科限制。
           return shortText(qid, 160) && /^cn[a-z]_[A-Za-z0-9]+_q[1-9][0-9]*$/.test(qid);
         })))) throw new Error('进行中检测的范围、设置或时间不正确。');
@@ -507,6 +516,7 @@
           var state = run.states[id];
           if (subjectOfTopic(id) !== run.subject || !isObject(state) ||
               ['mastered', 'weak', 'shaky'].indexOf(state.status) < 0 || !validDate(state.at) ||
+              (own(state, 'alternate') && typeof state.alternate !== 'boolean') ||
               (own(state, 'signature') && (!shortText(state.signature, 16) || !/^[a-f0-9]{16}$/.test(state.signature)))) {
             throw new Error('图谱检测进度的知识点或状态不正确。');
           }

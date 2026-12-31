@@ -521,7 +521,7 @@ async function main() {
       '两题都没过 → 判薄弱并回溯到先修知识点（第 3 题是别的知识点）');
     const saved = await evalJs('JSON.parse(localStorage.getItem("cnmDiagnose.session.v2")).answers.length');
     check(saved === 2, '进度已保存到 localStorage（answers=' + saved + '）');
-    check(await evalJs('JSON.parse(localStorage.getItem("cnmDiagnose.seen.v1")).length') === 2, '出过的题 id 记录在 localStorage（2 道）');
+    check(await evalJs('Object.keys(localStorage).filter(key=>key.startsWith("cnmDiagnose.seen.v1.")).reduce((count,key)=>count+JSON.parse(localStorage.getItem(key)).length,0)') === 2, '出过的题 id 记录在 localStorage（2 道）');
 
     // 刷新后可继续
     await goto(BASE + '/diagnose/');
