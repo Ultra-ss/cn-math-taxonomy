@@ -470,19 +470,72 @@
   }
 
   /* ------------------------------------------------------------ 会话 */
-  function syncProgress() {
+  // 奖励暂留在本轮内存中，不随存档、备份或恢复复制。只在返回图谱时交接一次。
+  function rememberAward(award) {
+    const stars = sessionMeta.newStars || (sessionMeta.newStars = []);
+    award.ids.forEach(function (id, index) {
+      stars.push({ id: id, total: award.total - award.ids.length + index + 1 });
+    });
+  }
+
+  function watchGraphReturn() {
+    const key = 'cnmGraphReward.v1';
+    let destination = '';
+    // 优先使用实际导航目标（包括浏览器后退），旧版 Safari 回退到链接与同站来源页。
+    if (window.navigation && window.navigation.addEventListener) {
+      window.navigation.addEventListener('navigate', function (event) {
+        if (!event.destination.sameDocument) destination = event.destination.url;
+      });
+    } else {
+      document.addEventListener('click', function (event) {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest && event.target.closest('a[href]');
+        if (link && (!link.target || link.target === '_self')) destination = link.href;
+      });
+    }
+    window.addEventListener('pageshow', function () {
+      destination = '';
+      try { sessionStorage.removeItem(key); } catch (e) { /* 隐私模式 */ }
+    });
+    window.addEventListener('pagehide', function () {
+      if (!session || !sessionMeta || !sessionMeta.newStars || !sessionMeta.newStars.length) return;
+      const stars = sessionMeta.newStars;
+      sessionMeta.newStars = []; // 从 BFCache 再次离开同一页也不补播。
+      try {
+        const to = new URL(destination || document.referrer);
+        if (to.origin !== location.origin || !safeReturnTo(to.pathname + to.search + to.hash)) return;
+        const owner = CC.current();
+        if (sessionMeta.progressChildId !== (owner ? owner.id : null)) return;
+        sessionStorage.setItem(key, JSON.stringify({
+          childId: sessionMeta.progressChildId, subject: subject, level: sessionMeta.level || 'normal',
+          ids: stars.map(function (star) { return star.id; }), at: Date.now(),
+          total: stars[stars.length - 1].total,
+          moons: stars.filter(function (star) { return star.total % 3 === 0; }).length
+        }));
+      } catch (e) { /* 无来源页或存储不可用时，图谱仍按永久进度显示标记。 */ }
+    });
+  }
+
+  function syncProgress(onEarned) {
     if (demo || !session || !sessionMeta || sessionMeta.progressChildId === undefined || !window.CnmProgress) return;
     window.CnmProgress.recordSession({
       childId: sessionMeta.progressChildId, subject: subject, key: recordKey(), session: session,
-      level: sessionMeta.level === 'pro' ? 'pro' : 'normal'
+      level: sessionMeta.level === 'pro' ? 'pro' : 'normal', onEarned: onEarned
     });
   }
-  function save() {
+  function save(onEarned) {
     if (demo || D.practice || !session) return;
     const lastAnswer = session.answers[session.answers.length - 1];
     if (lastAnswer) rememberStudyLocation(lastAnswer.id);
     saveDraft();
-    syncProgress();
+    syncProgress(onEarned);
+    if (sessionMeta.newStars) {
+      // 撤销、改判后不再是直接通过，本轮不再播放此点的破封动画。
+      sessionMeta.newStars = sessionMeta.newStars.filter(function (star) {
+        const status = session.status[star.id];
+        return status && status.src === 'direct' && status.s === 'mastered';
+      });
+    }
   }
   function saveDraft() {
     if (demo || D.practice || !session) return;
@@ -630,11 +683,12 @@
 
   function commit(result) {
     const item = E.nextItem(D.graph, session);
+    const verified = result === 'correct' && ui.phase === 'auto' && ui.verdict.verdict === 'correct';
     collectWrong(item, result);
     session = E.applyAnswer(D.graph, session, item.topicId, result, { text: ui.answer, prompt: item.question.prompt });
     markSeen(item.question.id);
     resetUi();
-    save();
+    save(verified ? rememberAward : undefined);
     render();
   }
 
@@ -1223,8 +1277,9 @@
     } else if (ui.phase === 'auto') {
       const ok = ui.verdict.verdict === 'correct';
       response.append(
-        h('p', { class: 'answer-echo' }, '你的答案：' + (q.type === 'choice' ? answerOfKey(q, ui.answer) : ui.answer)),
-        h('div', { class: 'verdict ' + (ok ? 'ok' : 'no'), role: 'status' }, ok ? '回答正确' : '回答不正确'),
+        h('p', { class: 'answer-echo' + (ok ? ' is-correct' : '') }, '你的答案：' + (q.type === 'choice' ? answerOfKey(q, ui.answer) : ui.answer)),
+        h('div', { class: 'verdict ' + (ok ? 'ok' : 'no'), role: 'status' }, ok ? '回答正确' : '回答不正确',
+          ok ? h('span', { class: 'answer-stars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : null),
         explanation(false, h('div', { class: 'row question-corrections' },
           h('button', { id: 'btn-flip', onclick: function () { commit(ok ? 'wrong' : 'correct'); } }, '更正本题判定'),
           h('button', { id: 'btn-retry-answer', onclick: function () { ui.phase = 'ask'; renderQuestion(item); } }, '重新作答'))));
@@ -2290,6 +2345,7 @@
     if (session && D) mountPathGraph(E.summarize(D.graph, session));
   });
 
+  watchGraphReturn();
   window.addEventListener('cnm:theme', syncPathTheme);
   if (window.matchMedia) {
     const settingsViewport = window.matchMedia(SETTINGS_DESKTOP_QUERY);

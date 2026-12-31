@@ -131,7 +131,7 @@ ctx.D.graph=graph;ctx.session=previousSession;ctx.sessionMeta=previousMeta;
   };
   let thisDraft;
   vm.createContext(feedback);
-  vm.runInContext(section('function save()', 'function startSession(') +
+  vm.runInContext(section('function save(', 'function startSession(') +
     section('function rememberMiss(id)', 'function answerText(') +
     section('function restoreSession(saved)', 'function resumeStoredSession()') +
     section('function rebuild(answers, limit)', '/* ------------------------------------------------------------ 演示模式 */'),feedback);
@@ -190,7 +190,7 @@ const syncContext = {
   window: { CnmProgress: { recordSession(payload) { syncCalls.push(payload); } } }
 };
 vm.createContext(syncContext);
-vm.runInContext(section('function syncProgress()', 'function save()'), syncContext);
+vm.runInContext(section('function syncProgress(', 'function save('), syncContext);
 syncContext.syncProgress();
 assert.strictEqual(syncCalls.length, 0, '旧归属未知不能自动写给当前孩子');
 syncContext.sessionMeta.progressChildId = null;
@@ -202,6 +202,77 @@ assert.strictEqual(syncCalls[1].childId, 'child-a');
 syncContext.demo = {};
 syncContext.syncProgress();
 assert.strictEqual(syncCalls.length, 2, '演示绝不写学习进度');
+
+// 首次通关反馈只能由本标签页真实答题后返回图谱触发，恢复、手动更正与撤销不补播。
+{
+  const key = 'cnmGraphReward.v1', origin = 'https://physicalmap.pages.dev';
+  function start(owner = null, modern = true) {
+    const events = {}, local = new Map(), tab = new Map();
+    function on(name, fn) { events[name] = fn; }
+    const state = {
+      E, URL, subject:'physics', location:{origin, pathname:'/diagnose/'},
+      D:{graph}, demo:null, sessionMeta:{progressChildId:owner}, CC:{current:()=>owner && {id:owner}},
+      session:E.createSession(graph,['cnp_053','cnp_054','cnp_055'],{mode:'textbook',confirm:2,limit:6,seed:'a',verifyAnswers:true}),
+      window:{addEventListener:on,navigation:modern ? {addEventListener:on} : null},
+      document:{addEventListener:on,referrer:origin+'/explore/'},
+      localStorage:{getItem:k=>local.get(k) || null,setItem:(k,v)=>local.set(k,v)},
+      sessionStorage:{setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)},
+      recordKey:()=>'round', saveDraft(){},render(){},resetUi(){},rememberStudyLocation(){},collectWrong(){},markSeen(){}
+    };
+    vm.createContext(state);
+    vm.runInContext(fs.readFileSync(path.join(ROOT,'assets/progress.js'),'utf8'),state);
+    vm.runInContext(section('function explorePath()', 'function returnPath()') +
+      section('function rememberAward(', 'function saveDraft()') +
+      section('function commit(result)', '/* ------------------------------------------------------------ 演示模式 */'),state);
+    state.watchGraphReturn();
+    events.pageshow();
+    function answer(count,correct=true) {
+      for (let i=0;i<count;i++) {
+        const q=E.nextItem(graph,state.session).question;
+        state.ui={phase:'auto',verdict:{verdict:correct?'correct':'wrong'},answer:correct?q.answer:'故意答错'};
+        state.commit('correct');
+      }
+    }
+    function leave(path) {
+      if (path && modern) events.navigate({destination:{url:origin+path}});
+      if (path && !modern) events.click({target:{closest:()=>({href:origin+path})}});
+      events.pagehide();
+      return tab.has(key) ? JSON.parse(tab.get(key)) : null;
+    }
+    return {state,answer,leave,events,tab};
+  }
+  const a=start();
+  a.answer(6);
+  assert.equal(a.tab.size,0,'作答期间不提前写入动画消息');
+  const event=a.leave('/explore/?subject=physics#cnp_055');
+  assert.ok(Number.isFinite(event.at));
+  assert.deepStrictEqual({...event,at:0},{childId:null,subject:'physics',level:'normal',
+    ids:['cnp_053','cnp_054','cnp_055'],total:3,moons:1,at:0});
+  a.events.pageshow();
+  assert.equal(a.leave('/explore/'),null,'BFCache 恢复不重复交接');
+  const fallback=start('student',false);
+  fallback.answer(2);
+  assert.equal(fallback.leave('/explore/index.html').childId,'student');
+  const back=start(null,false);
+  back.answer(2);
+  assert.deepStrictEqual(back.leave().ids,['cnp_053'],'旧浏览器后退到来源图谱');
+  const undo=start();
+  undo.answer(2);
+  undo.state.rebuild(undo.state.session.answers.slice(0,-1));
+  assert.equal(undo.leave('/explore/'),null);
+  const manual=start();
+  manual.answer(2,false);
+  assert.equal(manual.leave('/explore/'),null);
+  const changed=start('alice');
+  changed.answer(2);
+  changed.state.CC.current=()=>({id:'bob'});
+  assert.equal(changed.leave('/explore/'),null);
+  for (const path of ['/diagnose/','/children/','/']) {
+    const other=start();
+    other.answer(2);
+    assert.equal(other.leave(path),null);
+  }
+}
 
 // 空值过滤 helper 不会把可选内容渲染成 "null"；仅结果更多信息保留只读归属。
 const appendCode = section('function append(el, c)', 'function figureEl(svg)');

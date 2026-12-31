@@ -156,4 +156,71 @@ test('浏览器/CommonJS API一致，未创建controller不会写存储或创建
   assert.ok(!/localStorage|sessionStorage|CnmProgress|\.position\(/.test(source));
   const context={window:{},Map};require('vm').runInNewContext(source,context);assert.equal(typeof context.window.CnmGraphHalo.create,'function');
 });
+const Reward=require('../assets/graph-reward.js');
+test('晶石只标记未首次通过的知识点，旧版记录和重测均保留解封状态',()=>{
+  assert.ok(Reward.sealed(null));
+  assert.ok(Reward.sealed({status:'failed'}));
+  assert.ok(!Reward.sealed({status:'mastered'}));
+  assert.ok(!Reward.sealed({status:'failed'},'2026-01-01'));
+  assert.ok(!Reward.sealed(null,'2026-01-01'));
+});
+function awardFixture(event={},ctx={}){
+  const key='cnmGraphReward.v1', now=200000;
+  const data=new Map([[key,JSON.stringify({ids:['a'],at:now,childId:'c1',subject:'physics',level:'normal',moons:1,total:3,...event})]]);
+  const storage={getItem:k=>data.get(k),removeItem:k=>data.delete(k)};
+  const context={childId:'c1',subject:'physics',byId:new Map([['a',{}],['b',{}],['c',{}]]),
+    achievements:{earned:{normal:{a:1,b:1},pro:{b:1}},total:3},
+    progressOf:id=>({status:'mastered',expert:id==='b'}),...ctx};
+  return {data,read:()=>Reward.take(storage,context,now)};
+}
+test('首轮和专家用同一账号的真实获星记录，每条消息只读一次',()=>{
+  const f=awardFixture();
+  assert.deepStrictEqual(f.read(),{ids:['a'],moons:1,pro:false});
+  assert.equal(f.read(),null);
+  assert.deepStrictEqual(awardFixture({level:'pro',ids:['b']}).read(),{ids:['b'],moons:1,pro:true});
+  assert.equal(awardFixture({level:'pro',ids:['a']}).read(),null);
+  assert.equal(awardFixture({level:'pro',ids:['b']},{progressOf:()=>({status:'mastered'})}).read(),null);
+  assert.equal(awardFixture({},{progressOf:()=>({status:'failed'})}).read(),null);
+});
+test('过期、跨档案、跨学科、撤回或损坏的消息不会重播或阻塞图谱',()=>{
+  for(const event of [{at:1},{at:209999},{subject:'science'},{childId:null},{childId:'c2'},{ids:['c']},{ids:[]},{ids:null},{level:'x'}]){
+    const f=awardFixture(event);
+    assert.equal(f.read(),null);assert.equal(f.data.size,0);
+  }
+  const f=awardFixture();f.data.set('cnmGraphReward.v1','{');
+  assert.equal(f.read(),null);assert.equal(f.data.size,0);
+  assert.equal(Reward.take({getItem(){throw Error('blocked');}}),null);
+});
+test('合成月亮遵循三颗星的上限，重复、跨档或不可核实的数量不补播',()=>{
+  assert.equal(awardFixture({moons:5}).read().moons,1);
+  for(const e of [{moons:'3'},{moons:-1},{total:4},{ids:['a','a']},{ids:['a','invalid']}]){
+    assert.deepStrictEqual(awardFixture(e).read(),{ids:['a'],moons:0,pro:false});
+  }
+});
+test('星座只点亮本次新通过的完整章节，跨教材同名章节、外部点和专家复测不干扰',()=>{
+  const topics=[{id:'a',book:1},{id:'b',book:1},{id:'c',book:2},{id:'d',book:1,external:true}];
+  const chapters=(ids,pro=false,failed='')=>Reward.completedChapters({ids,pro},topics,
+    t=>t.book+'|力',id=>id==='d'?null:{status:id===failed?'failed':'mastered'});
+  assert.deepStrictEqual(chapters(['a']),[['a','b']]);
+  assert.deepStrictEqual(chapters(['a'],false,'b'),[]);
+  assert.deepStrictEqual(chapters(['a'],true),[]);
+  assert.deepStrictEqual(chapters(['b','c']),[['a','b'],['c']]);
+});
+test('提前点按可立即清掉动画、监听器与临时标记，不改变图谱节点、视口或进度',()=>{
+  const f=fixture({experts:false});
+  let finishes=0,frame=0,layer=null;
+  const win=target({innerWidth:500,innerHeight:500,requestAnimationFrame:()=>++frame,cancelAnimationFrame:()=>--frame});
+  const document={documentElement:{dataset:{}},querySelector:()=>null,getElementById:()=>null,
+    createElement:()=>({dataset:{},setAttribute(){},getContext:()=>({scale(){}}),remove(){layer=null;}}),
+    body:{appendChild(el){layer=el;}}};
+  const host={ownerDocument:document,getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500,width:500,height:500})};
+  require('vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/graph-reward.js'),'utf8'),{window:win});
+  const stop=win.CnmGraphReward.play({cy:f.cy,host,reward:{ids:['cnp_053']},chapters:[],onFinish(){finishes++;}});
+  assert.equal(layer.dataset.effect,'crystal');assert.equal(frame,1);
+  assert.ok(f.node('cnp_053').hasClass('reward-opening'));
+  win.fire('pointerdown');stop();
+  assert.equal(layer,null);assert.equal(frame,0);assert.equal(finishes,1);assert.equal(win.count(),0);
+  assert.deepStrictEqual(f.pose(),f.base);assert.deepStrictEqual({zoom:f.cy.zoom(),pan:{...f.cy.pan()}},f.camera);
+  f.dispose();
+});
 console.log('test_graph_halo: '+passed+' passed');
