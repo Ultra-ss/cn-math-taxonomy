@@ -183,13 +183,46 @@
         }
       }
     }
+    // 仅预览本次新解锁的服装，是否穿戴仍由用户选择。加载完成再播放，避免慢网下拼出空白图块。
+    function outfitPreview(result, skin) {
+      var stage = node('div', 'avatar-outfit-preview');
+      var full = picture(imageOf(skin), skin.name, 'avatar-reveal-full');
+      stage.appendChild(full);
+      if (result.replayed || result.duplicate) return stage;
+      full.addEventListener('load', function () {
+        if (!dialog.open || !stage.isConnected || !root.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+        var assembly = node('div', 'avatar-outfit-parts');
+        assembly.setAttribute('aria-hidden', 'true');
+        assembly.style.setProperty('--outfit-art', 'url(' + JSON.stringify(full.src) + ')');
+        for (var i = 0; i < 9; i++) {
+          var x = i % 3, y = Math.floor(i / 3);
+          var tile = node('span', 'avatar-outfit-tile');
+          tile.style.backgroundPosition = x * 50 + '% ' + y * 50 + '%';
+          tile.style.setProperty('--dx', (x - 1) * 35 + '%');
+          tile.style.setProperty('--dy', (y - 1) * 28 + '%');
+          tile.style.setProperty('--tilt', ((i % 2 ? 1 : -1) * (7 + y * 3)) + 'deg');
+          // 最后一块稍晚落位。
+          tile.style.animationDelay = (i === result.piece ? 245 : 60 + (x + y) * 22) + 'ms';
+          assembly.appendChild(tile);
+        }
+        stage.appendChild(assembly);
+        stage.classList.add('is-assembling');
+        function finish() {
+          assembly.remove();
+          stage.classList.remove('is-assembling');
+        }
+        full.addEventListener('animationend', finish, { once: true });
+        full.addEventListener('animationcancel', finish, { once: true });
+      }, { once: true });
+      return stage;
+    }
     function reveal(result, skin, account, nickname) {
       dialog.textContent = '';
       var top = node('div', 'avatar-reveal-top');
       top.appendChild(node('span', 'avatar-reveal-kicker', result.unlocked ? '九块拼图，完整相遇' : '月亮拼图'));
       var title = node('h2', '', result.unlocked ? '装扮解锁了！' : result.duplicate ? '抽到重复拼图' : '获得新拼图');
       title.id = uid + '-title'; top.appendChild(title); dialog.appendChild(top);
-      if (result.unlocked) dialog.appendChild(picture(imageOf(skin), skin.name, 'avatar-reveal-full'));
+      if (result.unlocked) dialog.appendChild(outfitPreview(result, skin));
       else {
         var sample = pieceTile(skin, result.piece, 'avatar-reveal-piece');
         sample.appendChild(node('span', 'avatar-piece-number', String(result.piece + 1))); dialog.appendChild(sample);

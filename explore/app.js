@@ -37,6 +37,8 @@
   var subject = 'physics';
   var progress = {};
   var proProgress = {};
+  var firstPasses = {};
+  var stopReward = null;
   var progressStamp = '';
   var upDepth = 2;
   var ancestorsOpen = false;
@@ -208,6 +210,10 @@
     var stamp = JSON.stringify([child ? child.id : null, next, nextPro]);
     if (!force && progressStamp === stamp) return;
     progressStamp = stamp;
+    if (typeof stopReward === 'function') stopReward();
+    if (window.CnmProgress && window.CnmProgress.achievements) {
+      firstPasses = window.CnmProgress.achievements(child ? child.id : null, subject).earned.normal;
+    }
     progress = next;
     proProgress = nextPro;
     if ($('progress-owner')) $('progress-owner').textContent = child ? '检测记录：' + child.name : '检测记录：本机访客';
@@ -221,6 +227,7 @@
           node.removeClass('test-passed test-failed test-expert');
           if (row) node.addClass(progressClass(row));
           node.toggleClass('expert-unlocked', canChallengeExpert(node.id()));
+          node.toggleClass('is-sealed', sealedTopic(node.id()));
           node.data('testStatus', row ? row.status : '');
           node.data('testLabel', progressLabel(row));
         });
@@ -694,6 +701,7 @@
   function syncMobileChrome() {
     var mobile = window.matchMedia('(max-width: 900px)').matches;
     if (mobile && mobileView !== 'graph') {
+      if (typeof stopReward === 'function') stopReward();
       if (typeof graphCamera !== 'undefined' && graphCamera) graphCamera.cancel();
       if (typeof graphSprings !== 'undefined' && graphSprings) graphSprings.stop();
       if (typeof graphMotion !== 'undefined' && graphMotion) graphMotion.hold('view');
@@ -1118,8 +1126,14 @@
         testStatus: progressOf(id) ? progressOf(id).status : '',
         testLabel: progressLabel(progressOf(id))
       },
-      classes: tone.cls + (current ? ' current' : '') + ' ' + progressClass(progressOf(id)) + (canChallengeExpert(id) ? ' expert-unlocked' : '')
+      classes: tone.cls + (current ? ' current' : '') + ' ' + progressClass(progressOf(id)) + (canChallengeExpert(id) ? ' expert-unlocked' : '') +
+        (sealedTopic(id) ? ' is-sealed' : '')
     };
+  }
+
+  function sealedTopic(id) {
+    return typeof window !== 'undefined' && window.CnmGraphReward &&
+      window.CnmGraphReward.sealed(progressOf(id), firstPasses[id]);
   }
 
   function edgeElement(id, source, target, soft, colors) {
@@ -1231,7 +1245,7 @@
 
   function graphStyles(colors, narrow, dense) {
     var textMax = narrow ? 123 : 148, boxW = narrow ? 132 : 156;
-    return [
+    var rules = [
       { selector: 'node', style: {
         label: 'data(label)', 'text-wrap': 'wrap', 'text-max-width': textMax + 'px', 'line-height': 1.06,
         'text-valign': 'center', 'text-halign': 'center',
@@ -1267,9 +1281,17 @@
         width: 2.4, 'line-color': colors.edgeTrace || colors.junior, 'target-arrow-color': colors.edgeTrace || colors.junior
       } }
     ];
+    if (window.CnmGraphReward) {
+      try {
+        var dark = document.documentElement.dataset.theme === 'dark';
+        return rules.concat(window.CnmGraphReward.styles(boxW, dark, colors.failedBadge));
+      } catch (e) { /* 禁用 Canvas 时保留可交互的原始节点。 */ }
+    }
+    return rules;
   }
 
   function syncGraphTheme() {
+    if (typeof stopReward === 'function') stopReward();
     if (!cy || cy.destroyed() || !graphStyleContext) return;
     var colors = theme();
     // 只更新颜色和图标，不重建节点、布局、相机或正在运行的拖拽/漂浮。
@@ -1331,6 +1353,39 @@
     layer.animate({opacity: [1, 1, 0]}, 640).onfinish = function () {
       if (routeTrail === layer) clearRouteTrail();
     };
+  }
+
+  // 只在返回后的布局、视口和账号都已还原时消费本标签页的瞬时消息。
+  function playReturnReward() {
+    var fx = window.CnmGraphReward;
+    if (!fx || !cy || cy.destroyed() || !graphIsVisible() || !window.CnmProgress) return false;
+    var child = currentChild(), childId = child ? child.id : null, reward;
+    try {
+      if (!sessionStorage.getItem('cnmGraphReward.v1')) return false;
+      reward = fx.take(sessionStorage, { subject: subject, childId: childId, byId: byId,
+        progressOf: progressOf, achievements: window.CnmProgress.achievements(childId) }, Date.now());
+    } catch (e) { return false; }
+    if (!reward || !allowGraphEffects()) return false;
+    var complete = fx.completedChapters(reward, topics, chapterProgressKey, progressOf);
+    var graph = cy, motion = graphMotion, halo = graphHalo;
+    if (stopReward) stopReward();
+    if (motion) motion.hold('reward');
+    if (halo) halo.hold('reward');
+    function finish() {
+      if (motion) motion.release('reward', 0);
+      if (halo) halo.release('reward');
+      stopReward = null;
+    }
+    try {
+      stopReward = fx.play({
+        cy: graph, host: $('cy'), selected: selected, reward: reward, chapters: complete,
+        title: function (id) { return chapterOf(byId.get(id)); },
+        allowed: function () { return graph === cy && allowGraphEffects() && graphIsVisible(); },
+        trace: traceRoutes, onFinish: finish
+      });
+    } catch (error) { graph.nodes('.reward-opening').removeClass('reward-opening'); }
+    if (!stopReward) finish();
+    return !!stopReward;
   }
 
   function revealGraph(host) {
@@ -1442,6 +1497,7 @@
       pendingCameraTransition = transition || null;
       return;
     }
+    if (stopReward) stopReward();
     clearRouteTrail();
     if (window.CnmGraphLayout) window.CnmGraphLayout.cancel();
     if (graphCamera) { graphCamera.destroy(); graphCamera = null; }
@@ -1504,7 +1560,7 @@
     cyEl.dataset.total = String(total);
     var heavy = !folded && total > 80;
     cyEl.dataset.view = hasBookScope() && showWholeBook ? 'book' : 'local';
-    cyEl.setAttribute('aria-label', (hasBookScope() && showWholeBook ? scopeTitle() + '完整知识图谱' : '选中知识点的局部先修图') + '；勾表示普通检测通过，星表示专家挑战通过，叉表示普通检测未通过，目录中也可查看检测状态。');
+    cyEl.setAttribute('aria-label', (hasBookScope() && showWholeBook ? scopeTitle() + '完整知识图谱' : '选中知识点的局部先修图') + '；晶石表示尚未首次通过，仍可点选检测，勾表示普通检测通过，星表示专家挑战通过，叉表示普通检测未通过，目录中也可查看检测状态。');
     if (heavy) meta.textContent = '正在排列全部 ' + total + ' 个知识点…';
 
     var kick = heavy ? function (fn) { setTimeout(fn, 40); } : requestAnimationFrame;
@@ -1649,7 +1705,7 @@
             mountGraphCamera();
             revealGraph(cyEl);
             if (transition) startSelectionCamera(transition, destination);
-            else traceRoutes();
+            else if (!playReturnReward()) traceRoutes();
             pendingCameraTransition = null;
           };
           if (transition) finishLayout(); else requestAnimationFrame(finishLayout);
@@ -1868,6 +1924,7 @@
     if (motionToggle) motionToggle.addEventListener('click', function () {
       graphMotionPaused = !graphMotionPaused;
       try { localStorage.setItem(GRAPH_MOTION_PAUSED_KEY, graphMotionPaused ? '1' : '0'); } catch (error) { /* 不影响当前页。 */ }
+      if (graphMotionPaused && stopReward) stopReward();
       if (graphMotionPaused) clearRouteTrail();
       if (graphMotion) graphMotion.setPaused(graphMotionPaused);
       if (graphHalo) graphHalo.setPaused(graphMotionPaused);
@@ -1875,6 +1932,7 @@
     });
     var motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (motionPreference.addEventListener) motionPreference.addEventListener('change', function () {
+      if (stopReward) stopReward();
       clearRouteTrail(); syncGraphMotionButton();
     });
     syncGraphMotionButton();
@@ -1947,10 +2005,19 @@
     window.addEventListener('focus', function () { refreshProgress(); });
     window.addEventListener('cnm:progress', function () { refreshProgress(); });
     window.addEventListener('pagehide', rememberViewport);
+    window.addEventListener('pagehide', function () { if (stopReward) stopReward(); });
     window.addEventListener('pageshow', function (event) {
-      if (event.persisted && selected && $('cy').dataset.ready !== '1') renderGraph(false);
+      if (!event.persisted || !selected) return;
+      refreshProgress();
+      if ($('cy').dataset.ready !== '1') renderGraph(false);
+      else playReturnReward();
     });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) rememberViewport(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (stopReward) stopReward();
+        rememberViewport();
+      }
+    });
     $('fDomain').addEventListener('change', function () {
       domain = $('fDomain').value;
       renderList();

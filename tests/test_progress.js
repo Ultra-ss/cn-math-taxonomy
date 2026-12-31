@@ -261,6 +261,28 @@ test('首次直接通关得星，重复通过、失败及撤销不重复计分�
   assert.equal(api.achievements('child-a').normal,1);
 });
 
+test('首次奖励回调只在写入成功后触发，统计同档案跨学科总积分，重放、失败和旧档补齐不触发', () => {
+  const {api} = load(), notices=[];
+  const onEarned = result => notices.push({ids:Array.from(result.ids),total:result.total,saved:api.achievements('child-a').total});
+  const clean = run('cns_b',['correct','correct','correct']);
+  record(api,'sci',clean,t1,{onEarned});
+  record(api,'sci',clean,t1,{onEarned});
+  record(api,'retest',clean,t2,{onEarned});
+  record(api,'pro-fail',run('cns_b',['wrong','wrong']),t2,{onEarned,level:'pro'});
+  record(api,'pro',clean,t3,{onEarned,level:'pro'});
+  record(api,'ordinary',run('cnp_a',['correct','correct','correct']),t4,{subject:'physics',onEarned});
+  const quota = load({}, {failWrite:true});
+  assert.equal(record(quota.api,'quota',clean,t1,{onEarned}),false);
+  const legacy={v:1,byChild:{'child-a':{runs:[{key:'old',subject:'science',at:t1,states:{cns_b:{status:'mastered',at:t1}}}]}}};
+  const old=load({[api.KEY]:JSON.stringify(legacy)});
+  record(old.api,'old',clean,t1,{onEarned});
+  assert.deepStrictEqual(notices,[
+    {ids:['cns_b'],total:1,saved:1},{ids:['cns_b'],total:2,saved:2},{ids:['cnp_a'],total:3,saved:3}
+  ]);
+  assert.equal(record(api,'callback-error',run('cns_a',['correct','correct','correct']),t4,{onEarned(){throw Error('no storage');}}),true);
+  assert.equal(api.achievements('child-a').total,4);
+});
+
 test('专家与普通状态和积分分开，专家首次通关额外一星，重复不累加', () => {
   const { api } = load();
   record(api,'shared',run('cnp_a',['correct','correct','correct']),t1,{subject:'physics'});

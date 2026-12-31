@@ -511,5 +511,26 @@ body.testing-active main#root { width: min(840px, 100%); padding: 12px; }
   .question-card:has(#btn-submit) .question-stem { animation: surface-enter .22s ease-out; }
   .verdict.ok, .result-conclusion:has(.passed) .result-kicker::before { animation: award-enter .48s cubic-bezier(.19,.77,.28,1.25); }
   @keyframes award-enter { from { opacity: 0; scale: .83; translate: 0 5px; } }
+  .answer-echo.is-correct { animation: answer-bounce .4s ease-out; }
+  @keyframes answer-bounce {
+    0% { transform: translateY(3px); }
+    45% { transform: translateY(-3px); }
+    78% { transform: translateY(1px); }
+  }
+  .verdict.ok { position: relative; }
+  .answer-stars { position: absolute; right: 30px; top: 50%; pointer-events: none; }
+  .answer-stars i {
+    position: absolute; width: 14px; height: 17px; left: -7px; top: -8px; opacity: 0;
+    background: #e8ae40; clip-path: polygon(50% 0, 64% 37%, 100% 50%, 64% 63%, 50% 100%, 36% 63%, 0 50%, 36% 37%);
+    animation: answer-spark .58s .07s ease-out;
+  }
+  .answer-stars i:first-child { --dx: -21px; --dy: 4px; background: var(--ok); animation-delay: .13s; }
+  .answer-stars i:last-child { --dx: 17px; --dy: 5px; background: var(--brand); animation-delay: .16s; }
+  @keyframes answer-spark {
+    from { transform: scale(.2) rotate(-35deg); }
+    35% { opacity: 1; }
+    62% { opacity: 1; transform: translate(var(--dx, 0), var(--dy, -7px)) scale(1); }
+    to { transform: translate(var(--dx, 0), -15px) scale(.25) rotate(30deg); }
+  }
 }
 .question-card .progress > i { transform-origin: left; }

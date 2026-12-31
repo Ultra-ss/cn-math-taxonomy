@@ -615,3 +615,12 @@ body.page-explore .site-footer { flex: none; }
   #cy[data-ready="0"] ~ .graph-loading::before { animation: preparing-graph 1.4s ease-in-out infinite alternate; }
   @keyframes preparing-graph { to { transform: translateY(-5px) rotate(12deg); } }
 }
+
+/* 跨过图谱向个人中心飞行的星星。只在首次获星后短暂挂载。 */
+.graph-reward-layer {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 25; user-select: none;
+}
+@media (prefers-reduced-motion: reduce), print {
+  .graph-reward-layer { display: none; }
+}

@@ -52,7 +52,7 @@ test('ordinary reload preserves outfits, progress and account edits without re-s
 test('explicit reset replaces only managed demo keys and clears stale viewport and in-progress answers', () => {
   const instance = env(storage({ unrelated:'sentinel', 'cnmTheme.v1':'dark',
     'cnpDiagnose.session.v2':'answers', 'cnmLastLocation.v1.account.extra':'old position' }),
-    storage({ unrelated:'tab sentinel', 'cnmExplore.viewport.v1.account.extra.physics':'old camera', 'cnmNavigation.subject.v1':'science' }));
+    storage({ unrelated:'tab sentinel', 'cnmGraphReward.v1':'stale award', 'cnmExplore.viewport.v1.account.extra.physics':'old camera', 'cnmNavigation.subject.v1':'science' }));
   assert.equal(Demo.replacePreset(instance, seed).ok, true);
   assert.equal(instance.localStorage.getItem('unrelated'), 'sentinel');
   assert.equal(instance.localStorage.getItem('cnmTheme.v1'), 'dark');
@@ -85,6 +85,7 @@ test('next document removes a camera written back by graph pagehide after explic
   const instance = env();
   assert.equal(Demo.replacePreset(instance, seed, true).ok, true);
   instance.sessionStorage.setItem('cnmExplore.viewport.v1.account.promotion-demo.physics', 'stale pagehide camera');
+  instance.sessionStorage.setItem('cnmGraphReward.v1', 'stale pagehide award');
   instance.sessionStorage.setItem('unrelated', 'keep');
   const localBefore = Object.fromEntries(instance.localStorage.data);
   assert.equal(Demo.install(instance, seed).ok, true);

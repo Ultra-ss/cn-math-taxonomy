@@ -121,7 +121,7 @@
       if (['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0) answered.add(answer.id);
       seen.add(answer.qid);
     });
-    var states = {};
+    var states = {}, newAwards = [];
     Object.keys(payload.session.status).forEach(function (id) {
       var state = payload.session.status[id];
       if (subjectOf(id) !== payload.subject || !answered.has(id) || !state || state.src !== 'direct' ||
@@ -132,7 +132,10 @@
       var signature = answerSignature(payload.session.answers, id);
       var unchanged = previous && previous.status === state.s && (!previous.signature || previous.signature === signature);
       states[id] = { status: state.s, at: unchanged ? previous.at : at, signature: signature };
-      if (state.s === 'mastered' && (level !== 'pro' || (earned.normal[id] && normalStatuses[id] && normalStatuses[id].status === 'mastered')) && !earned[level][id]) earned[level][id] = states[id].at;
+      if (state.s === 'mastered' && (level !== 'pro' || (earned.normal[id] && normalStatuses[id] && normalStatuses[id].status === 'mastered')) && !earned[level][id]) {
+        earned[level][id] = states[id].at;
+        newAwards.push(id);
+      }
     });
     // 未完成 / 推断不产生标记。空快照仍保留，使旧备份不会复活已经撤回的本次结论。
     var next = { key: payload.key, subject: payload.subject, at: at, states: states };
@@ -141,7 +144,14 @@
     if (old && JSON.stringify(old.states) === JSON.stringify(states) && oldEarned === JSON.stringify(earned)) return true;
     if (index >= 0) runs[index] = next;
     else runs.push(next);
-    return saveStore(data);
+    if (!saveStore(data)) return false;
+    // 只通知本次确实落盘的新积分。读取旧档、补齐历史状态或重测都不产生首次奖励。
+    if (newAwards.length && typeof payload.onEarned === 'function') {
+      var total = Object.keys(earned.normal).length + Object.keys(earned.pro).length;
+      try { payload.onEarned({ ids: newAwards, total: total }); }
+      catch (e) { /* 可选的动画反馈不影响已保存的学习进度 */ }
+    }
+    return true;
   }
   function statuses(childId, subject, level) {
     var bucket = bucketId(childId), data = readStore(), out = {};

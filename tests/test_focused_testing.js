@@ -74,6 +74,14 @@ test('选择选项仍更新答案与选中状态，提交仍交给真实作答�
 test('提交后保留简短判定和下一题，解析与更正默认折叠',()=>{
   const ctx=load('choice','auto');
   assert.equal(ctx.page.querySelector('.verdict').textContent,'回答正确');
+  assert.ok(ctx.page.querySelector('.answer-echo').classList.contains('is-correct'));
+  assert.equal(ctx.page.querySelector('.answer-stars').getAttribute('aria-hidden'),'true');
+  ctx.ui.verdict.verdict='wrong';
+  ctx.renderQuestion({topicId:id,attempt:1,question:ctx.D.graph.bank[id][0]});
+  assert.equal(ctx.page.querySelector('.answer-stars'),null);
+  assert.equal(ctx.page.querySelector('.answer-echo').classList.contains('is-correct'),false);
+  ctx.ui.verdict.verdict='correct';
+  ctx.renderQuestion({topicId:id,attempt:1,question:ctx.D.graph.bank[id][0]});
   assert.equal(ctx.page.querySelector('#question-explanation').open,false);
   assert.ok(ctx.page.querySelector('#btn-flip'));
   ctx.page.querySelector('#btn-next').click();assert.equal(ctx.committed,'correct');

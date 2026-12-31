@@ -20,7 +20,7 @@
       /^cnmLastLocation\.v1(?:\.(?:account|learning)\.[A-Za-z0-9_-]+)?(?:\.(?:physics|science))?$/.test(key);
   }
   function managedSession(key) {
-    return key === PENDING || key === 'cnmNavigation.subject.v1' ||
+    return key === 'cnmGraphReward.v1' || key === PENDING || key === 'cnmNavigation.subject.v1' ||
       /^cnmExplore\.viewport\.v1(?:\.account\.[A-Za-z0-9_-]+)?(?:\.(?:physics|science))?$/.test(key);
   }
   function keysOf(storage, matches) {

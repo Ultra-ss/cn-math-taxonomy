@@ -48,7 +48,7 @@ const server = http.createServer((req, res) => {
   if (!full.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); res.end(); return; }
-    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' })[path.extname(full)] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({ '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' })[path.extname(full)] || 'application/octet-stream');
     res.end(data);
   });
 });
@@ -104,7 +104,7 @@ let chrome, source, target, browser;
   }
   async function confirm() {
     await target.eval('document.getElementById("confirm-import").click()');
-    assert.ok(await target.eval('!document.getElementById("import-status").hidden && document.getElementById("import-status").textContent.includes("导入完成")'));
+    await until(()=>target.eval('!document.getElementById("import-status").hidden && document.getElementById("import-status").textContent.includes("导入完成")'),'import under avatar lock');
   }
   await page(source);
   assert.equal(await source.eval('document.getElementById("export-backup").disabled'), false);
@@ -176,6 +176,7 @@ let chrome, source, target, browser;
   await target.eval('CnmChildren.setCurrent(CnmChildren.list()[1].id)');
   const changed=await snapshot(target);
   await target.eval('document.getElementById("confirm-import").click()');
+  await until(()=>target.eval('!document.getElementById("import-error").hidden'),'import lock error');
   assert.ok(await target.eval('document.getElementById("import-error").textContent.includes("重新预览")'));
   assert.deepStrictEqual(await snapshot(target),changed);
   await confirm();
@@ -205,6 +206,7 @@ let chrome, source, target, browser;
   await target.eval(`window.__originalSet=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){
     if(k==='cnmChildren.v1')throw new DOMException('Quota','QuotaExceededError'); return window.__originalSet.call(this,k,v);
   };document.getElementById('confirm-import').click();`);
+  await until(()=>target.eval('!document.getElementById("import-error").hidden'),'import lock error');
   assert.ok(await target.eval('document.getElementById("import-error").textContent.includes("原有档案和学习数据未改变")'));
   assert.deepStrictEqual(await snapshot(target),merged);
   await target.eval('Storage.prototype.setItem=window.__originalSet');
@@ -231,6 +233,41 @@ let chrome, source, target, browser;
   assert.equal(await target.eval('JSON.parse(localStorage.getItem("cnsDiagnose.session.v1")).seed'),'local-run');
   assert.equal(await target.eval('JSON.parse(localStorage.getItem("cnmDiagnose.archived.v1"))[0].session.seed'),'import-run');
   console.log('PASS: archived-session UI restores imported progress, links to diagnosis, and preserves both sessions when switching back');
+  // 在隔离档案中用真实兑换和弹窗验证最后一片的合成。
+  for (const motion of ['no-preference','reduce']) {
+    await target.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
+    await target.eval(`(() => {
+      const id=CnmChildren.current().id, at='2026-01-01T00:00:00.000Z';
+      const normal=Object.fromEntries(Array.from({length:27},(_,i)=>['cnp_'+String(i+1).padStart(3,'0'),at]));
+      const draws=Array.from({length:8},(_,piece)=>({id:'tile-'+piece,piece,skinId:'skin-01',at,cost:1}));
+      localStorage.setItem('cnmProgress.v1', JSON.stringify({v:1,byChild:{[id]:{runs:[],earned:{normal,pro:{}}}}}));
+      localStorage.setItem('cnmAvatarRewards.v1', JSON.stringify({v:1,byOwner:{[id]:{draws,equipped:'default',equippedAt:at}}}));
+      CnmAvatarRewards.draw=CnmAvatarRewards.create({randomIndex:size=>size-1}).draw;
+      CnmAvatarCenter.refresh();
+      document.querySelector('.avatar-collect-details').open=true;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelector('.avatar-reveal').addEventListener('animationstart', function joined(e) {
+          if (e.animationName !== 'avatarJoinTile') return;
+          window.__joiningTiles = this.querySelectorAll('.avatar-outfit-tile').length;
+          this.removeEventListener('animationstart', joined);
+        });
+      }
+      document.querySelector('[data-avatar-action="draw"]').click();
+    })()`);
+    await until(()=>target.eval('document.querySelector(".avatar-reveal[open] .avatar-reveal-full")?.naturalWidth>0'),'unlock artwork');
+    if (motion==='no-preference') {
+      await until(()=>target.eval('window.__joiningTiles === 9'),'nine puzzle tiles animate');
+      await until(()=>target.eval('!document.querySelector(".avatar-outfit-parts")'),'outfit animation cleanup');
+    } else {
+      assert.equal(await target.eval('document.querySelector(".avatar-reveal").getAnimations({subtree:true}).length'),0);
+    }
+    await target.eval('document.querySelector(".avatar-reveal-actions button:not(.primary)").click()');
+    const saved=await target.eval('CnmAvatarRewards.summary(CnmChildren.current().id)');
+    assert.equal(saved.collections['skin-01'].count,9);
+    assert.equal(saved.availableMoons,0);
+    assert.equal(saved.equipped,'default');
+  }
+  console.log('PASS: final puzzle assembled once, reduced motion, no automatic equipment');
   assert.deepStrictEqual(errors,[]);
   console.log('PASS: quota-failure rollback, malformed/unknown-version/oversized files, 375px layout and light/dark themes; no page exceptions');
   console.log('Downloads and fixtures: '+out);
