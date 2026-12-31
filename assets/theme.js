@@ -68,28 +68,58 @@
       apply(theme, true);
       return true;
     }
-    // 只在手动切换时从按钮位置展开。首次加载、跨窗口同步与减少动态模式立即更新。
+    // 只在单次点击日夜按钮时截图。快速连点直接应用最后一次选择，旧回调不能覆盖它。
     var reveal = null;
+    function clearReveal(job) {
+      if (job !== reveal) return;
+      reveal = null;
+      html.classList.remove('theme-reveal');
+      html.style.removeProperty('--reveal-x');
+      html.style.removeProperty('--reveal-y');
+    }
+    function interrupt(applyPending) {
+      var job = reveal;
+      if (!job) return;
+      clearReveal(job);
+      if (job.transition) job.transition.skipTransition();
+      if (applyPending && !job.applied) set(job.choice);
+    }
     function choose(button, choice) {
-      if (choice === current && !reveal) { set(choice); return; }
-      if (reveal) { reveal.skipTransition(); reveal = null; }
-      if (!doc.startViewTransition || !win.matchMedia || !win.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      if (reveal || choice === current || doc.hidden || !doc.startViewTransition || !win.matchMedia ||
+          !win.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        interrupt(false);
         set(choice); return;
       }
+      var job = { choice: choice, applied: false, transition: null };
+      reveal = job;
       var bounds = button.getBoundingClientRect();
       html.style.setProperty('--reveal-x', bounds.left + bounds.width / 2 + 'px');
       html.style.setProperty('--reveal-y', bounds.top + bounds.height / 2 + 'px');
       html.classList.add('theme-reveal');
-      var transition = doc.startViewTransition(function () { if (transition === reveal) set(choice); });
-      reveal = transition;
-      transition.finished.finally(function () {
-        if (transition !== reveal) return;
-        html.classList.remove('theme-reveal');
-        html.style.removeProperty('--reveal-x');
-        html.style.removeProperty('--reveal-y');
-        reveal = null;
-      });
+      function commit() {
+        if (job !== reveal || job.applied) return;
+        job.applied = true;
+        set(choice);
+      }
+      function finish() { commit(); clearReveal(job); }
+      try {
+        var transition = job.transition = doc.startViewTransition(commit);
+        // 中断快照时 ready 会拒绝，更新主题仍需完成。分别处理各阶段，避免悬空的拒绝。
+        transition.ready.catch(finish);
+        transition.updateCallbackDone.catch(finish);
+        transition.finished.then(finish, finish);
+      } catch (error) { finish(); }
     }
+    on(win, 'pagehide', function () { interrupt(true); });
+    on(doc, 'visibilitychange', function () { if (doc.hidden) interrupt(true); });
+    on(win, 'pageshow', function (event) {
+      if (!event.persisted) return;
+      try {
+        var saved = win.localStorage.getItem(KEY);
+        preferred = valid(saved) ? saved : null;
+        apply(preferred || systemTheme(), true);
+      } catch (error) { /* 存储被禁时保留当前主题。 */ }
+    });
     function bind() {
       if (destroyed) return;
       Array.prototype.forEach.call(controls(), function (button) {
@@ -111,6 +141,7 @@
       if (event.storageArea) {
         try { if (event.storageArea !== win.localStorage) return; } catch (error) { return; }
       }
+      interrupt(false);
       preferred = valid(event.newValue) ? event.newValue : null;
       apply(preferred || systemTheme(), true);
     });
@@ -128,6 +159,7 @@
       set: set,
       destroy: function () {
         if (destroyed) return;
+        interrupt(false);
         destroyed = true;
         cleanups.forEach(function (cleanup) { cleanup(); });
         cleanups = []; bound = [];

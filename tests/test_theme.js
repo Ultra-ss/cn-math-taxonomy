@@ -148,4 +148,72 @@ test('浏览器head脚本提供全局get/set并在CSS加载前应用保存偏好
   assert.equal(f.win.CnmTheme.set('dark'), true); assert.equal(f.html.getAttribute('data-theme'), 'dark');
   f.win.CnmTheme.destroy();
 });
+test('跨页面导航不要求两页同时启用原生快照，入场动画尊重减少动态偏好', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../assets/site.css'), 'utf8');
+  assert.doesNotMatch(css, /@view-transition\s*\{[^}]*navigation\s*:\s*auto/i);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{[^@]*@keyframes content-arrive/);
+});
+
+// 手动安排各阶段的回调顺序，模拟切页后才返回的浏览器快照。
+function motionFixture() {
+  const f = fixture(), jobs = [], classes = new Set(), style = new Map();
+  f.win.matchMedia = () => ({ matches: true });
+  f.html.classList = { add: value => classes.add(value), remove: value => classes.delete(value) };
+  f.html.style = { setProperty: (key, value) => style.set(key, value), removeProperty: key => style.delete(key) };
+  f.light.getBoundingClientRect = f.dark.getBoundingClientRect = () => ({ left: 1, top: 2, width: 40, height: 40 });
+  f.doc.startViewTransition = update => {
+    const job = { update, skipped: 0 };
+    jobs.push(job);
+    return {
+      skipTransition() { job.skipped++; },
+      ready: { catch(fn) { job.abort = fn; } },
+      updateCallbackDone: { catch(fn) { job.fail = fn; } },
+      finished: { then(ok, error) { job.finish = ok; job.reject = error; } }
+    };
+  };
+  function clean() { assert.equal(classes.size + style.size, 0, '清除主题遮罩和动画原点'); }
+  return { ...f, jobs, classes, clean };
+}
+test('快速日夜连点只保留最后选择，已跳过的旧回调也不能清除下一次动画', () => {
+  const f = motionFixture();
+  f.dark.fire('click'); f.light.fire('click');
+  const old = f.jobs[0];
+  assert.equal(f.jobs.length, 1); assert.equal(old.skipped, 1);
+  assert.equal(f.entries.get(KEY), 'light'); f.clean();
+  f.dark.fire('click');
+  old.update(); old.abort(); old.finish();
+  assert.equal(f.api.get(), 'light'); assert.ok(f.classes.has('theme-reveal'));
+  f.jobs[1].update(); f.jobs[1].finish();
+  assert.equal(f.pressed('dark'), 'true'); assert.equal(f.events.length, 1);
+  assert.deepEqual(f.writes, [[KEY, 'light'], [KEY, 'dark']]); f.clean(); f.api.destroy();
+});
+test('任一快照阶段拒绝或浏览器同步抛错，只应用一次选定主题', () => {
+  for (const phase of ['abort', 'fail', 'reject', 'throw']) {
+    const f = motionFixture();
+    if (phase === 'throw') f.doc.startViewTransition = () => { throw Error('snapshot unavailable'); };
+    f.dark.fire('click');
+    if (phase !== 'throw') {
+      const job = f.jobs[0]; job[phase](); job.update(); job.finish();
+    }
+    assert.deepEqual(f.writes, [[KEY, 'dark']]); assert.equal(f.events.length, 1);
+    f.clean(); f.api.destroy();
+  }
+});
+test('切页或隐藏时保存待应用的选择，返回缓存页后迟到回调不能覆盖新偏好', () => {
+  for (const hide of ['pagehide', 'visibilitychange']) {
+    const f = motionFixture(); f.dark.fire('click');
+    f.doc.hidden = true; (hide === 'pagehide' ? f.win : f.doc).fire(hide);
+    assert.equal(f.jobs[0].skipped, 1); assert.equal(f.entries.get(KEY), 'dark'); f.clean();
+    f.entries.set(KEY, 'light'); f.doc.hidden = false; f.win.fire('pageshow', { persisted: true });
+    f.jobs[0].update(); f.jobs[0].finish();
+    assert.equal(f.api.get(), 'light'); assert.equal(f.writes.length, 1); f.api.destroy();
+  }
+});
+test('销毁时跳过快照，清理监听且迟到回调不再写入', () => {
+  const f = motionFixture(); f.dark.fire('click'); f.api.destroy();
+  assert.equal(f.jobs[0].skipped, 1); f.clean();
+  f.jobs[0].update(); f.jobs[0].abort(); f.jobs[0].finish();
+  assert.equal(f.doc.listenerCount() + f.win.listenerCount(), 0);
+  assert.deepEqual(f.writes, []); assert.equal(f.api.get(), 'light');
+});
 console.log('test_theme: ' + passed + ' passed');

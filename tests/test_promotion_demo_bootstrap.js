@@ -61,6 +61,18 @@ test('explicit reset replaces only managed demo keys and clears stale viewport a
   assert.deepEqual(Object.fromEntries(instance.sessionStorage.data), {unrelated:'tab sentinel'});
   for (const [key, value] of Object.entries(seed.storage)) assert.equal(instance.localStorage.getItem(key), value);
 });
+test('reset clears scoped retake history only, and presets cannot supply it', () => {
+  const a = 'cnmDiagnose.seen.v1.account.promotion-demo.physics.pro';
+  const b = 'cnmDiagnose.seen.v1.guest.science.normal';
+  const other = b + '.unrelated';
+  const instance = env(storage({[a]:'original', [b]:'guest', [other]:'keep'}));
+  assert.equal(Demo.replacePreset(instance, {...seed,storage:{...seed.storage,[a]:'[]'}}).ok, false);
+  assert.equal(instance.localStorage.getItem(a), 'original');
+  assert.equal(Demo.replacePreset(instance, seed).ok, true);
+  assert.equal(instance.localStorage.getItem(a), null);
+  assert.equal(instance.localStorage.getItem(b), null);
+  assert.equal(instance.localStorage.getItem(other), 'keep');
+});
 test('partial write and session cleanup failures roll back original bytes and do not commit marker', () => {
   for (const failure of ['local', 'session', 'marker', 'pending']) {
     let failed = false;

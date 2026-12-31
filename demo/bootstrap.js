@@ -19,6 +19,11 @@
     return key === MARKER || LOCAL_KEYS.indexOf(key) >= 0 ||
       /^cnmLastLocation\.v1(?:\.(?:account|learning)\.[A-Za-z0-9_-]+)?(?:\.(?:physics|science))?$/.test(key);
   }
+  // Only reset this origin's local retake history. Presets never supply it.
+  function resettableLocal(key) {
+    return managedLocal(key) ||
+      /^cnmDiagnose\.seen\.v1\.(?:guest|account\.[A-Za-z0-9_-]+)\.(?:physics|science)\.(?:normal|pro)$/.test(key);
+  }
   function managedSession(key) {
     return key === 'cnmGraphReward.v1' || key === PENDING || key === 'cnmNavigation.subject.v1' ||
       /^cnmExplore\.viewport\.v1(?:\.account\.[A-Za-z0-9_-]+)?(?:\.(?:physics|science))?$/.test(key);
@@ -38,7 +43,7 @@
     var snapshots = [], attempted = false;
     try {
       var local = env.localStorage, session = env.sessionStorage;
-      var localKeys = Array.from(new Set(keysOf(local, managedLocal).concat(Object.keys(seed.storage), [MARKER])));
+      var localKeys = Array.from(new Set(keysOf(local, resettableLocal).concat(Object.keys(seed.storage), [MARKER])));
       var sessionKeys = Array.from(new Set(keysOf(session, managedSession).concat([PENDING])));
       [[local, localKeys], [session, sessionKeys]].forEach(function (entry) {
         entry[1].forEach(function (key) { snapshots.push({ storage: entry[0], key: key, value: entry[0].getItem(key) }); });

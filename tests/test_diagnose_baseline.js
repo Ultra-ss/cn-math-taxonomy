@@ -42,6 +42,26 @@ function section(start, end) {
   assert.ok(a >= 0 && b > a);
   return source.slice(a, b);
 }
+// 避免同机不同档案、学科、模式相互影响。相同题号再次出现时，最近一轮为准。
+{
+  const store = new Map();
+  const history = { LS_SEEN: 'cnmDiagnose.seen.v1', subject: 'physics', sessionLevel: 'normal',
+    sessionMeta: { progressChildId: null }, window: {}, D: {}, demo: false,
+    lsGet: k => store.get(k), lsSet: (k,v) => store.set(k,v) };
+  vm.runInNewContext(section('function seenList(', 'function newSeed()'), history);
+  history.markSeen('cnp_001_q1');
+  history.sessionMeta.progressChildId = 'student-1';
+  assert.strictEqual(history.seenList('student-1').length, 0);
+  for (const k of ['cnp_001_q1','cnp_001_q11','cnp_001_q1','cnp_001_q1']) history.markSeen(k);
+  assert.deepStrictEqual(Array.from(history.seenList('student-1')), ['cnp_001_q11','cnp_001_q1']);
+  assert.deepStrictEqual(Array.from(history.seenList(null)), ['cnp_001_q1']);
+  assert.strictEqual(history.seenList('student-2').length, 0);
+  history.sessionLevel = 'pro';
+  assert.strictEqual(history.seenList('student-1').length, 0);
+  history.markSeen('cnp_001_q101');
+  history.subject = 'science';
+  assert.strictEqual(history.seenList('student-1').length, 0);
+}
 const entries = new Map([['settings', JSON.stringify({ confirm: 5 })]]);
 const ctx = {
   E, LS_SETTINGS: 'settings', LIMIT_MIN: 8, LIMIT_MAX: 30, SCREEN_MIN: 20, SCREEN_MAX: 60,
@@ -52,7 +72,7 @@ const ctx = {
   }
 };
 vm.createContext(ctx);
-vm.runInContext(section('function lsGet(k)', 'function lsDel(k)') + section('function getSettings()', 'function seenList()'), ctx);
+vm.runInContext(section('function lsGet(k)', 'function lsDel(k)') + section('function getSettings()', 'function seenList('), ctx);
 assert.strictEqual(ctx.getSettings().confirm, 4);
 assert.strictEqual(JSON.parse(entries.get('settings')).confirm, 5, '读取不应写入，演示模式也不改设置');
 ctx.confirmParam = E.clampConfirm('5');

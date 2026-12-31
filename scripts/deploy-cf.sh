@@ -41,6 +41,7 @@ cp "$ROOT/data/topics.json" \
    "$ROOT/data/id-aliases.json" \
    "$DIST/data/"
 cp -a "$ROOT/data/pro" "$DIST/data/"
+cp -a "$ROOT/data/retakes" "$DIST/data/"
 
 echo "Deploying $(du -sh "$DIST" | awk '{print $1}') from $DIST ..."
 # Upload often succeeds even if wrangler then trips on a local cache path; check exit and pages.dev.

@@ -68,6 +68,7 @@
           var state = run.states[id];
           return subjectOf(id) === run.subject && object(state) &&
             ['mastered', 'weak', 'shaky'].indexOf(state.status) >= 0 && validDate(state.at) &&
+            (!own(state, 'alternate') || typeof state.alternate === 'boolean') &&
             (!own(state, 'signature') || (typeof state.signature === 'string' && /^[a-f0-9]{16}$/.test(state.signature)));
         });
       });
@@ -113,12 +114,13 @@
     var normalStatuses = level === 'pro' ? statuses(payload.childId, payload.subject) : null;
     var index = runs.findIndex(function (run) { return run.key === payload.key && run.subject === payload.subject && levelOf(run.level) === level; });
     var old = index >= 0 ? runs[index] : null;
-    var answered = new Set(), seen = new Set();
+    var answered = new Set(), seen = new Set(), alternate = new Set();
     var missed = new Set(Array.isArray(payload.session.practiceOnly) ? payload.session.practiceOnly : []);
     payload.session.answers.forEach(function (answer) {
       if (!answer || subjectOf(answer.id) !== payload.subject) return;
       if (answer.result !== 'correct' || !answer.qid || seen.has(answer.qid)) missed.add(answer.id);
       if (['correct', 'wrong', 'skip'].indexOf(answer.result) >= 0) answered.add(answer.id);
+      if (/_q(?:1[1-4]|11[1-4])$/.test(answer.qid)) alternate.add(answer.id);
       seen.add(answer.qid);
     });
     var states = {}, newAwards = [];
@@ -132,6 +134,7 @@
       var signature = answerSignature(payload.session.answers, id);
       var unchanged = previous && previous.status === state.s && (!previous.signature || previous.signature === signature);
       states[id] = { status: state.s, at: unchanged ? previous.at : at, signature: signature };
+      if (alternate.has(id)) states[id].alternate = true;
       if (state.s === 'mastered' && (level !== 'pro' || (earned.normal[id] && normalStatuses[id] && normalStatuses[id].status === 'mastered')) && !earned[level][id]) {
         earned[level][id] = states[id].at;
         newAwards.push(id);
@@ -165,6 +168,7 @@
         if (!old || Date.parse(state.at) > Date.parse(old.at) ||
             (state.at === old.at && run.key > old.key)) {
           out[id] = { status: state.status, mark: state.status === 'mastered' ? '✓' : '×', at: state.at, key: run.key };
+          if (state.alternate === true) out[id].alternate = true;
         }
       });
     });

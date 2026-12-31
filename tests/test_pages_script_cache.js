@@ -31,6 +31,9 @@ const REQUIRED = [
   './data/dependencies.json',
   './data/cn-curriculum-standards.json',
   './data/questions.json',
+  './diagnose/retakes.js',
+  './data/retakes/science.txt',
+  './data/retakes/physics.txt',
   './data/questions-pro.json',
   './data/pro-sources.json',
   './data/id-aliases.json'
